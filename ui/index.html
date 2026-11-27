@@ -1,0 +1,565 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Microservices Lab — sync vs async</title>
+<style>
+  :root { --bg:#0f1115; --panel:#171a21; --line:#2a2f3a; --text:#e6e8ee; --muted:#8b93a7;
+          --order:#5b9dff; --inventory:#3fc28a; --billing:#f0a23b; --broker:#c678dd; --kafka:#ff7a59; --bad:#ff5c6c; --ok:#3fc28a; --warn:#f0c43b; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:13px/1.45 system-ui, -apple-system, Segoe UI, sans-serif; background:var(--bg); color:var(--text); }
+  header { padding:12px 20px; border-bottom:1px solid var(--line); display:flex; gap:16px; align-items:center; flex-wrap:wrap; }
+  header h1 { font-size:16px; margin:0; }
+  header a { color:var(--muted); }
+  main { padding:16px 20px; display:grid; gap:14px; grid-template-columns: repeat(12, 1fr); }
+  .panel { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:12px; min-width:0; }
+  .panel h2 { font-size:13px; margin:0 0 10px; color:var(--muted); text-transform:uppercase; letter-spacing:.04em; display:flex; justify-content:space-between; gap:8px; }
+  .s12{grid-column:span 12} .s8{grid-column:span 8} .s6{grid-column:span 6} .s4{grid-column:span 4} .s5{grid-column:span 5} .s7{grid-column:span 7}
+  @media (max-width:1200px){ .s4,.s5,.s6,.s7,.s8{grid-column:span 12} }
+  button { background:#232835; color:var(--text); border:1px solid var(--line); border-radius:6px; padding:6px 10px; cursor:pointer; font:inherit; }
+  button:hover { border-color:#4a5263; }
+  button.primary { background:#24406e; border-color:#335a99; }
+  button.async { background:#43285a; border-color:#6a3f8d; }
+  button.kafka { background:#5a2f24; border-color:#8d4a3a; }
+  button.danger { background:#5a2430; border-color:#8a3445; }
+  .seg { display:inline-flex; border:1px solid var(--line); border-radius:7px; overflow:hidden; }
+  .seg button { border:0; border-radius:0; border-right:1px solid var(--line); background:#151821; color:var(--muted); padding:7px 12px; }
+  .seg button:last-child { border-right:0; }
+  .seg button.on { color:var(--text); font-weight:600; }
+  .seg button.on[data-v="HTTP"], .seg button.on[data-v="naive"], .seg button.on[data-v="resilient"] { background:#24406e; }
+  .seg button.on[data-v="RABBIT"] { background:#43285a; }
+  .seg button.on[data-v="KAFKA"] { background:#5a2f24; }
+  .field { color:var(--muted); font-size:11px; text-transform:uppercase; letter-spacing:.04em; min-width:62px; }
+  button.go { font-size:14px; padding:8px 18px; font-weight:600; }
+  .explain { background:#11141a; border:1px solid var(--line); border-radius:6px; padding:7px 9px; margin:4px 0 8px; font-size:12px; }
+  .stages { margin-top:10px; border-top:1px solid var(--line); padding-top:8px; }
+  .stages .st { display:grid; grid-template-columns: 18px 1fr 160px 64px; gap:8px; align-items:center; font-size:12px; padding:1px 0; }
+  .stages .ico { text-align:center; }
+  .stages .mini { position:relative; height:8px; background:#11141a; border-radius:3px; }
+  .stages .mini div { position:absolute; left:0; top:0; height:8px; border-radius:3px; min-width:2px; }
+  .stages .v { text-align:right; font-variant-numeric: tabular-nums; }
+  .sum { display:flex; gap:10px; flex-wrap:wrap; margin:6px 0 4px; }
+  .sum div { background:#11141a; border:1px solid var(--line); border-radius:6px; padding:4px 9px; font-size:12px; }
+  .sum b { font-variant-numeric: tabular-nums; }
+  button.small { padding:2px 7px; font-size:12px; }
+  select, input { background:#0f1115; color:var(--text); border:1px solid var(--line); border-radius:6px; padding:5px 7px; font:inherit; }
+  .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:8px; }
+  table { width:100%; border-collapse:collapse; font-size:12px; }
+  th, td { text-align:left; padding:3px 6px; border-bottom:1px solid var(--line); white-space:nowrap; }
+  td.wrap { white-space:normal; }
+  th { color:var(--muted); font-weight:500; }
+  .badge { display:inline-block; padding:1px 7px; border-radius:10px; font-size:11px; font-weight:600; background:#2a2f3a; }
+  .CONFIRMED,.RESERVED,.COMPLETED,.CLOSED,.online { background:#163d2c; color:var(--ok); }
+  .PENDING,.NEW,.HALF_OPEN { background:#3d3516; color:var(--warn); }
+  .REJECTED,.PAYMENT_FAILED,.FAILED,.OPEN,.offline,.down { background:#3d1620; color:var(--bad); }
+  .RELEASED { background:#2a2f3a; color:var(--muted); }
+  .SYNC,.HTTP { color:var(--order); } .RABBIT { color:var(--broker); } .KAFKA { color:var(--kafka); }
+  .muted { color:var(--muted); }
+  .svc-order{color:var(--order)} .svc-inventory{color:var(--inventory)} .svc-billing{color:var(--billing)}
+  .chaos { display:grid; grid-template-columns: repeat(3, 1fr); gap:10px; }
+  .chaos .card { border:1px solid var(--line); border-radius:6px; padding:8px; }
+  .chaos .card h3 { margin:0 0 6px; font-size:13px; display:flex; justify-content:space-between; }
+  .chaos label { display:block; color:var(--muted); font-size:11px; margin-top:4px; }
+  .chaos .opts { display:flex; gap:4px; flex-wrap:wrap; }
+  .chaos .opts button.on { background:#5a2430; border-color:#8a3445; }
+  .log { max-height:330px; overflow:auto; }
+  .log .entry { border-bottom:1px solid var(--line); padding:6px 2px; }
+  .log .steps { color:var(--muted); font-size:12px; padding-left:12px; }
+  .ms { font-variant-numeric: tabular-nums; font-weight:600; }
+  .trace .span { display:grid; grid-template-columns: 330px 1fr 70px; gap:8px; align-items:center; font-size:12px; padding:1px 0; }
+  .trace .name { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .trace .track { position:relative; height:14px; background:#11141a; border-radius:3px; }
+  .trace .bar { position:absolute; top:2px; height:10px; border-radius:2px; min-width:2px; }
+  .trace .bar.err { outline:2px solid var(--bad); }
+  .trace .dur { text-align:right; font-variant-numeric: tabular-nums; color:var(--muted); }
+  .hint { color:var(--muted); font-size:12px; }
+  .hint li { margin-bottom:4px; }
+  code { background:#232835; padding:0 4px; border-radius:3px; }
+  a.trace-link { color:var(--order); cursor:pointer; text-decoration:underline; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Microservices Lab · синхронно vs асинхронно</h1>
+  <span class="muted">order → inventory → billing</span>
+  <a href="http://localhost:16686" target="_blank">Jaeger ↗</a>
+  <a href="http://localhost:15672" target="_blank">RabbitMQ ↗ (guest/guest)</a>
+  <span style="flex:1"></span>
+  <button class="danger" onclick="resetAll()">Сбросить все базы и очереди</button>
+</header>
+
+<main>
+  <section class="panel s7">
+    <h2>Сценарий: создать заказ</h2>
+    <div class="row">
+      <select id="item">
+        <option value="racket">racket · 120 (на складе 10)</option>
+        <option value="balls">balls · 5 (на складе 50)</option>
+        <option value="shoes">shoes · 80 (на складе 5)</option>
+      </select>
+      <input id="qty" type="number" value="1" min="1" style="width:60px" title="Количество">
+      <select id="burst" title="Сколько заказов отправить разом">
+        <option value="1">×1</option><option value="5">×5</option><option value="10">×10</option>
+      </select>
+    </div>
+    <div class="row">
+      <span class="field">Канал</span>
+      <div class="seg" id="transport">
+        <button data-v="HTTP" class="on">HTTP · синхронно</button>
+        <button data-v="RABBIT">RabbitMQ · асинхронно</button>
+        <button data-v="KAFKA">Kafka · асинхронно</button>
+      </div>
+    </div>
+    <div class="row" id="clientRow">
+      <span class="field">HTTP-клиент</span>
+      <div class="seg" id="client">
+        <button data-v="naive" class="on">наивный</button>
+        <button data-v="resilient">timeout + retry + circuit breaker</button>
+      </div>
+    </div>
+    <div class="explain" id="explain"></div>
+    <div class="row">
+      <button class="go primary" id="go" onclick="submitOrder()">Создать заказ</button>
+    </div>
+    <div class="hint">Баланс клиента — 1000. Заказы дороже баланса упадут на оплате → сработает компенсация (резерв на складе снимется).</div>
+  </section>
+
+  <section class="panel s5">
+    <h2>Брокер RabbitMQ <span id="outbox" class="muted"></span></h2>
+    <table id="queues"></table>
+    <div class="hint" style="margin-top:6px">ready — ждут потребителя · unacked — в обработке · .dlq — «мёртвые» после 3 неудачных попыток</div>
+  </section>
+
+  <section class="panel s12">
+    <h2>Хаос: ломаем сервисы <span class="muted">(не влияет на /api/state — панель продолжает видеть базы)</span></h2>
+    <div class="chaos" id="chaos"></div>
+  </section>
+
+  <section class="panel s7">
+    <h2>Kafka: топики, партиции, lag <span class="muted">offset'ы по партициям p0 / p1 / p2</span></h2>
+    <table id="kafka"></table>
+    <div class="hint" style="margin-top:6px">записей — последний offset (сколько записей когда-либо легло в лог) ·
+      lag — сколько записей группа ещё не обработала · .DLT — dead letter topic</div>
+  </section>
+
+  <section class="panel s5">
+    <h2>История из Kafka <button class="small" onclick="loadHistory()">прочитать всё с offset 0</button></h2>
+    <div class="log" id="history"><div class="hint">Новый потребитель без consumer group читает все топики с начала.
+      Записи не удаляются после обработки — в отличие от очереди RabbitMQ, где подтверждённое сообщение исчезает.</div></div>
+  </section>
+
+  <section class="panel s6">
+    <h2>Журнал запросов <span class="muted">время — как его видит клиент</span></h2>
+    <div class="log" id="log"></div>
+  </section>
+
+  <section class="panel s6">
+    <h2>Трасса <span><span id="traceTitle" class="muted">нажмите «трасса» в журнале или в таблице заказов</span></span></h2>
+    <div class="trace" id="trace"></div>
+  </section>
+
+  <section class="panel s12">
+    <h2><span class="svc-order">order-service · БД orders</span> <span id="cbs"></span></h2>
+    <table id="orders"></table>
+  </section>
+
+  <section class="panel s6">
+    <h2><span class="svc-inventory">inventory-service · БД inventory</span> <span id="invDup" class="muted"></span></h2>
+    <table id="stock"></table>
+    <div style="height:8px"></div>
+    <table id="reservations"></table>
+  </section>
+
+  <section class="panel s6">
+    <h2><span class="svc-billing">billing-service · БД billing</span> <span id="billDup" class="muted"></span></h2>
+    <div class="row">Баланс клиента: <b id="balance">—</b></div>
+    <table id="payments"></table>
+  </section>
+
+  <section class="panel s12 hint">
+    <h2>Что попробовать</h2>
+    <ol>
+      <li><b>Медленный сосед.</b> inventory → задержка 3000 мс. SYNC-наивный висит 3+ с (и держит поток). Resilient — таймаут 1 с ×3 попытки, после нескольких заказов предохранитель <b>OPEN</b> и отказ мгновенный. ASYNC — ответ 202 за ~20 мс, заказ просто дольше в PENDING.</li>
+      <li><b>Сервис упал.</b> billing → down. SYNC: FAILED + компенсация на складе. ASYNC: сообщения копятся в <code>billing.q</code>; включите billing обратно — очередь «рассосётся», заказы станут CONFIRMED. Ничего не потеряно.</li>
+      <li><b>Нестабильный сосед.</b> billing → сбои 30%. SYNC-resilient часто спасает retry (видно в шагах). ASYNC: Spring повторяет доставку 3 раза, а при 100% сбоев сообщение уходит в <code>billing.q.dlq</code>.</li>
+      <li><b>Упал брокер.</b> <code>docker compose stop rabbitmq</code> → ASYNC-заказы всё равно принимаются, растёт «outbox: N ждут»; <code>docker compose start rabbitmq</code> → улетают. SYNC брокер не нужен вовсе.</li>
+      <li><b>Дубль события.</b> Кнопка «дубль» у ASYNC-заказа: тот же eventId приходит второй раз, склад его пропускает (счётчик дублей), товар второй раз не списан.</li>
+      <li><b>Kafka: история.</b> Проведите несколько заказов через Kafka и нажмите «прочитать всё с offset 0» — все события на месте, хотя их уже обработали. Из RabbitMQ обработанное сообщение не достать.</li>
+      <li><b>Kafka: порядок и партиции.</b> Ключ записи = orderId, поэтому все события одного заказа лежат в одной партиции (в истории у них одинаковый p) и читаются строго по порядку. Разные заказы разъезжаются по p0/p1/p2 и обрабатываются независимо.</li>
+      <li><b>Kafka: lag вместо очереди.</b> Уроните billing и проведите Kafka-заказы ×5: записи никуда не «копятся» — они уже в логе, растёт только lag группы billing. Поднимите — lag уйдёт в 0.</li>
+      <li><b>Kafka: ядовитая запись.</b> billing → сбои 100%, Kafka-заказ: 3 попытки, затем запись в <code>inventory.reserved.DLT</code>. Пока идут повторы, вся партиция стоит. «Переотправить» берёт и DLQ, и DLT.</li>
+      <li><b>Упала Kafka.</b> <code>docker compose stop kafka</code> → Kafka-заказы принимаются (outbox копит), RabbitMQ-заказы идут как ни в чём не бывало — у каждого транспорта своя очередь отправки.</li>
+      <li><b>Трасса.</b> У SYNC вся работа внутри HTTP-запроса. У ASYNC запрос короткий, а остальные span'ы — потом, в других сервисах, через брокер, с паузами между ними.</li>
+    </ol>
+  </section>
+</main>
+
+<script>
+const SERVICES = ['order', 'inventory', 'billing'];
+const COLORS = { 'order-service':'var(--order)', 'inventory-service':'var(--inventory)', 'billing-service':'var(--billing)' };
+const $ = id => document.getElementById(id);
+const esc = v => v == null ? '' : String(v).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const badge = v => v == null ? '' : `<span class="badge ${esc(v)}">${esc(v)}</span>`;
+
+async function api(path, body) {
+  const t0 = performance.now();
+  const res = await fetch(path, body === undefined ? {} : {
+    method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)
+  });
+  const ms = Math.round(performance.now() - t0);
+  let data = null;
+  try { data = await res.json(); } catch (e) { /* пустое тело */ }
+  return { status: res.status, ms, data, traceId: res.headers.get('X-Trace-Id') };
+}
+
+// ---------- переключатели ----------
+const EXPLAIN = {
+  HTTP_naive: 'order → HTTP → inventory → HTTP → billing. Клиент ждёт всю цепочку. Таймаут 30 с, без повторов: медленный сосед = медленный ты.',
+  HTTP_resilient: 'Та же HTTP-цепочка, но таймаут 1 с, 3 попытки с паузой и Circuit Breaker: если сосед стабильно падает — отказ сразу, не дожидаясь.',
+  RABBIT: 'Заказ + событие в outbox одной транзакцией → ответ 202 сразу. Дальше сага через RabbitMQ: exchange → очереди сервисов. Итог — в таблице заказов.',
+  KAFKA: 'Заказ + событие в outbox одной транзакцией → ответ 202 сразу. Дальше сага через Kafka: топик на тип события, key = orderId. Итог — в таблице заказов.'
+};
+const pick = id => $(id).querySelector('button.on').dataset.v;
+function setupSeg(id) {
+  $(id).querySelectorAll('button').forEach(b => b.onclick = () => {
+    $(id).querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
+    updateMode();
+  });
+}
+function updateMode() {
+  const t = pick('transport');
+  $('clientRow').style.display = t === 'HTTP' ? '' : 'none';
+  $('explain').textContent = EXPLAIN[t === 'HTTP' ? 'HTTP_' + pick('client') : t];
+  $('go').className = 'go ' + (t === 'HTTP' ? 'primary' : t === 'RABBIT' ? 'async' : 'kafka');
+}
+function submitOrder() {
+  const t = pick('transport');
+  if (t === 'HTTP') order('sync', pick('client') === 'resilient');
+  else order('async', false, t);
+}
+
+// ---------- сценарии ----------
+async function order(mode, resilient, transport) {
+  const item = $('item').value, qty = +$('qty').value, n = +$('burst').value;
+  const label = mode === 'async' ? transport : (resilient ? 'HTTP resilient' : 'HTTP наивный');
+  await Promise.all(Array.from({ length: n }, async () => {
+    const id = logStart(`${label}: ${qty} × ${item}`);
+    const r = await api(`/order/api/orders/${mode}`, { item, qty, resilient: !!resilient, transport });
+    logEnd(id, r);
+  }));
+  refresh();
+}
+
+async function duplicate(orderId) {
+  const id = logStart(`Дубль order.created для заказа #${orderId}`);
+  logEnd(id, await api(`/order/api/orders/${orderId}/duplicate`, {}));
+}
+
+async function replayDlq(svc) {
+  const id = logStart(`Переотправка DLQ ${svc}.q.dlq`);
+  logEnd(id, await api(`/${svc}/api/dlq/replay`, {}));
+  refresh();
+}
+
+async function replayAll() {
+  for (const s of SERVICES) await replayDlq(s);
+}
+
+async function resetAll() {
+  for (const s of SERVICES) {
+    await setChaos(s, { latencyMs: 0, failureRate: 0, down: false });
+    await api(`/${s}/api/reset`, {});
+  }
+  $('log').innerHTML = ''; $('trace').innerHTML = ''; $('history').innerHTML = '';
+  refresh();
+}
+
+// ---------- журнал ----------
+let seq = 0;
+function logStart(title) {
+  const id = 'e' + (++seq);
+  const div = document.createElement('div');
+  div.className = 'entry'; div.id = id;
+  div.innerHTML = `<span class="muted">${new Date().toLocaleTimeString()}</span> ${esc(title)} <span class="muted">… ждём ответ</span>`;
+  $('log').prepend(div);
+  return id;
+}
+function logEnd(id, r) {
+  const d = r.data || {};
+  const status = d.status || (d.error ? 'FAILED' : '');
+  const steps = (d.steps || []).map(s => `<div>${esc(s)}</div>`).join('');
+  const el = $(id);
+  const title = el.innerHTML.replace(/<span class="muted">… ждём ответ<\/span>/, '');
+  el.innerHTML = `${title} → HTTP ${r.status} ${badge(status)} за <span class="ms">${r.ms} мс</span>
+    ${r.traceId ? `<a class="trace-link" onclick="showTrace('${r.traceId}')">трасса</a>` : ''}
+    ${d.note || d.error ? `<div class="steps">${esc(d.note || d.error)}</div>` : ''}
+    ${steps ? `<div class="steps">${steps}</div>` : ''}`;
+}
+
+// ---------- хаос ----------
+const chaosState = {};
+async function setChaos(svc, patch) {
+  const next = { ...(chaosState[svc] || { latencyMs: 0, failureRate: 0, down: false }), ...patch };
+  const r = await api(`/${svc}/chaos`, next);
+  if (r.status === 200) chaosState[svc] = r.data;
+  renderChaos();
+}
+function renderChaos() {
+  $('chaos').innerHTML = SERVICES.map(s => {
+    const c = chaosState[s];
+    if (!c) return `<div class="card"><h3><span class="svc-${s}">${s}-service</span>${badge('offline')}</h3>
+      <div class="hint">Контейнер не отвечает. <code>docker compose start ${s}-service</code></div></div>`;
+    const opt = (key, values, fmt) => values.map(v =>
+      `<button class="small ${c[key] === v && v ? 'on' : ''}" onclick='setChaos("${s}", {${key}: ${JSON.stringify(v)}})'>${fmt(v)}</button>`).join('');
+    return `<div class="card">
+      <h3><span class="svc-${s}">${s}-service</span>${c.down ? badge('down') : badge('online')}</h3>
+      <label>Задержка обработки</label><div class="opts">${opt('latencyMs', [0, 500, 1500, 3000], v => v ? v + ' мс' : 'нет')}</div>
+      <label>Доля сбоев</label><div class="opts">${opt('failureRate', [0, 0.3, 0.7, 1], v => v ? Math.round(v * 100) + '%' : 'нет')}</div>
+      <label>Доступность</label><div class="opts">
+        <button class="small ${c.down ? 'on' : ''}" onclick='setChaos("${s}", {down: ${!c.down}})'>${c.down ? 'поднять сервис' : 'уронить (HTTP 503 + стоп слушателей)'}</button></div>
+    </div>`;
+  }).join('');
+}
+
+// ---------- состояние ----------
+function table(el, rows, cols) {
+  if (!rows) { el.innerHTML = '<tr><td class="muted">нет связи с сервисом</td></tr>'; return; }
+  el.innerHTML = `<tr>${cols.map(c => `<th>${c[0]}</th>`).join('')}</tr>` +
+    (rows.length ? rows.map(r => `<tr>${cols.map(c => `<td class="${c[2] || ''}">${c[1](r)}</td>`).join('')}</tr>`).join('')
+      : `<tr><td class="muted" colspan="${cols.length}">пусто</td></tr>`);
+}
+
+async function refresh() {
+  const [o, i, b, q, k] = await Promise.all([
+    api('/order/api/state').catch(() => ({})), api('/inventory/api/state').catch(() => ({})),
+    api('/billing/api/state').catch(() => ({})),
+    api('/rabbit/api/queues?columns=name,messages_ready,messages_unacknowledged,consumers').catch(() => ({})),
+    api('/order/api/state/kafka').catch(() => ({}))
+  ]);
+  renderKafka(k);
+  for (const s of SERVICES) {
+    const c = await api(`/${s}/chaos`).catch(() => ({}));
+    chaosState[s] = c.status === 200 ? c.data : null;
+  }
+  renderChaos();
+
+  const od = o.status === 200 ? o.data : null;
+  table($('orders'), od && od.orders, [
+    ['#', r => r.id], ['режим', r => `<span class="${r.mode}">${r.mode}</span>`], ['товар', r => `${r.qty} × ${esc(r.item)}`],
+    ['сумма', r => r.amount], ['статус', r => badge(r.status)],
+    ['полный путь', r => r.elapsed_ms == null ? '…' : `<span class="ms">${r.elapsed_ms} мс</span>`],
+    ['обновлён', r => r.at], ['примечание', r => esc(r.note), 'wrap'],
+    ['', r => (r.trace_id ? `<a class="trace-link" onclick="showTrace('${r.trace_id}')">трасса</a> ` : '') +
+      (r.mode !== 'SYNC' ? `<button class="small" onclick="duplicate(${r.id})">дубль</button>` : '')]
+  ]);
+  $('outbox').innerHTML = od ? (od.outboxPending ? `<span class="badge PENDING">outbox: ${od.outboxPending} ждут отправки</span>` : 'outbox пуст') : '';
+  $('cbs').innerHTML = od ? od.circuitBreakers.map(c =>
+    `circuit breaker ${c.name}: ${badge(c.state)} <span class="muted">ok ${c.ok} / fail ${c.failed} / отбито ${c.rejected}</span>`).join(' &nbsp; ') : '';
+
+  const id = i.status === 200 ? i.data : null;
+  table($('stock'), id && id.stock, [['товар', r => r.item], ['доступно', r => r.available], ['в резерве', r => r.reserved]]);
+  table($('reservations'), id && id.reservations, [
+    ['заказ', r => '#' + r.order_id], ['товар', r => `${r.qty} × ${esc(r.item)}`], ['статус', r => badge(r.status)],
+    ['пришло через', r => `<span class="${r.via}">${r.via}</span>`], ['время', r => r.at]]);
+  $('invDup').textContent = id ? `дублей пропущено: ${id.duplicatesSkipped}` : '';
+
+  const bd = b.status === 200 ? b.data : null;
+  $('balance').textContent = bd ? bd.balance : '—';
+  table($('payments'), bd && bd.payments, [
+    ['заказ', r => '#' + r.order_id], ['сумма', r => r.amount], ['статус', r => badge(r.status)],
+    ['пришло через', r => `<span class="${r.via}">${r.via}</span>`], ['время', r => r.at], ['причина', r => esc(r.reason), 'wrap']]);
+  $('billDup').textContent = bd ? `дублей пропущено: ${bd.duplicatesSkipped}` : '';
+
+  const queues = q.status === 200 ? q.data.filter(x => !x.name.startsWith('amq.')).sort((a, b) => a.name.localeCompare(b.name)) : null;
+  table($('queues'), queues, [
+    ['очередь', r => r.name.endsWith('.dlq') ? `<span style="color:var(--bad)">${r.name}</span>` : r.name],
+    ['ready', r => r.messages_ready ? `<b style="color:var(--warn)">${r.messages_ready}</b>` : 0],
+    ['unacked', r => r.messages_unacknowledged], ['потребителей', r => r.consumers ? r.consumers : badge('0')],
+    ['', r => r.name.endsWith('.dlq') && r.messages_ready
+      ? `<button class="small" onclick="replayDlq('${r.name.split('.')[0]}')">переотправить</button>` : '']]);
+}
+
+// ---------- Kafka ----------
+function renderKafka(k) {
+  const el = $('kafka');
+  if (!k || k.status !== 200) { el.innerHTML = '<tr><td class="muted">нет связи с order-service</td></tr>'; return; }
+  if (k.data.error) { el.innerHTML = `<tr><td style="color:var(--bad)">${esc(k.data.error)}</td></tr>`; return; }
+  table(el, k.data.topics, [
+    ['топик', r => r.topic.endsWith('.DLT') ? `<span style="color:var(--bad)">${r.topic}</span>` : r.topic],
+    ['записей', r => r.records ? `<b>${r.records}</b>` : 0],
+    ['p0 / p1 / p2', r => `<span class="muted">${r.partitions.join(' / ')}</span>`],
+    ['', r => r.topic.endsWith('.DLT') && dltPending(r) ? `<button class="small" onclick="replayAll()">переотправить ${dltPending(r)}</button>` : ''],
+    ['lag по consumer group', r => Object.entries(r.lag).map(([g, v]) =>
+      `${g.replace('-service', '')}: ${v ? `<b style="color:var(--warn)">${v}</b>` : 0}`).join(' · ') || '<span class="muted">никто не читает</span>']
+  ]);
+}
+
+// DLT — тоже лог: после переотправки записи остаются, поэтому «ждут» = lag группы *-dlt-replay
+function dltPending(r) {
+  const replay = Object.entries(r.lag).filter(([g]) => g.endsWith('-dlt-replay'));
+  return replay.length ? replay.reduce((a, [, v]) => a + v, 0) : r.records;
+}
+
+async function loadHistory() {
+  $('history').innerHTML = '<div class="hint">читаем…</div>';
+  const r = await api('/order/api/state/kafka/history').catch(() => ({}));
+  if (r.status !== 200) { $('history').innerHTML = '<div class="hint">Kafka недоступна</div>'; return; }
+  const ev = r.data.events;
+  $('history').innerHTML = `<div class="hint">Прочитано ${ev.length} записей за ${r.ms} мс</div><table>` +
+    '<tr><th>время</th><th>топик</th><th>p</th><th>offset</th><th>key=orderId</th><th>eventId</th></tr>' +
+    ev.map(e => `<tr><td>${e.at}</td><td>${esc(e.topic)}</td><td>${e.partition}</td><td>${e.offset}</td>
+      <td>#${esc(e.key)}</td><td class="muted">${esc(e.eventId)}</td></tr>`).join('') + '</table>';
+}
+
+// ---------- трасса (из API Jaeger) ----------
+let traceTimer = null;
+async function showTrace(traceId, attempt = 0) {
+  clearTimeout(traceTimer);
+  $('traceTitle').innerHTML = `<a href="http://localhost:16686/trace/${traceId}" target="_blank">${traceId.slice(0, 12)}… в Jaeger ↗</a>`;
+  const r = await api(`/jaeger/api/traces/${traceId}`).catch(() => ({}));
+  const t = r.status === 200 && r.data.data && r.data.data[0];
+  if (!t) {
+    $('trace').innerHTML = `<div class="hint">Span'ы ещё летят в Jaeger (экспорт пачками раз в ~5 с)…</div>`;
+    if (attempt < 10) traceTimer = setTimeout(() => showTrace(traceId, attempt + 1), 1500);
+    return;
+  }
+  renderTrace(t);
+  // асинхронная сага дописывается позже — обновим ещё несколько раз
+  if (attempt < 8) traceTimer = setTimeout(() => showTrace(traceId, attempt + 1), 2500);
+}
+
+function renderTrace(t) {
+  const spans = t.spans, byId = {}, children = {};
+  spans.forEach(s => { byId[s.spanID] = s; });
+  const roots = [];
+  spans.forEach(s => {
+    const parent = (s.references || []).find(ref => byId[ref.spanID]);
+    if (parent) (children[parent.spanID] = children[parent.spanID] || []).push(s); else roots.push(s);
+  });
+  const ordered = [];
+  const walk = (s, depth) => {
+    ordered.push([s, depth]);
+    (children[s.spanID] || []).sort((a, b) => a.startTime - b.startTime).forEach(c => walk(c, depth + 1));
+  };
+  roots.sort((a, b) => a.startTime - b.startTime).forEach(r => walk(r, 0));
+  const min = Math.min(...spans.map(s => s.startTime));
+  const max = Math.max(...spans.map(s => s.startTime + s.duration));
+  const total = Math.max(max - min, 1);
+  const tag = (s, k) => (s.tags.find(x => x.key === k) || {}).value;
+  $('trace').innerHTML =
+    `<div class="hint" style="margin-bottom:6px">Всего: <span class="ms">${(total / 1000).toFixed(1)} мс</span> · span'ов: ${spans.length} ·
+     сервисы: ${[...new Set(spans.map(s => t.processes[s.processID].serviceName))].map(n => `<span style="color:${COLORS[n] || 'var(--broker)'}">${n}</span>`).join(', ')}</div>` +
+    ordered.map(([s, d]) => {
+      const svc = t.processes[s.processID].serviceName;
+      const err = tag(s, 'error') === true || tag(s, 'otel.status_code') === 'ERROR';
+      const kind = tag(s, 'span.kind');
+      const system = tag(s, 'messaging.system');
+      const color = system === 'kafka' ? 'var(--kafka)'
+        : (kind === 'producer' || kind === 'consumer') ? 'var(--broker)' : (COLORS[svc] || 'var(--muted)');
+      const left = (s.startTime - min) / total * 100, width = s.duration / total * 100;
+      return `<div class="span" title="${esc(svc)} · ${esc(s.operationName)} · ${kind || ''}">
+        <div class="name" style="padding-left:${d * 12}px"><span style="color:${COLORS[svc] || 'var(--muted)'}">${esc(svc.replace('-service', ''))}</span> ${esc(s.operationName)}</div>
+        <div class="track"><div class="bar ${err ? 'err' : ''}" style="left:${left}%;width:${width}%;background:${color}"></div></div>
+        <div class="dur">${(s.duration / 1000).toFixed(1)} мс</div></div>`;
+    }).join('') +
+    `<div class="hint" style="margin-top:6px">Цвет: <span class="svc-order">order</span> · <span class="svc-inventory">inventory</span> ·
+     <span class="svc-billing">billing</span> · <span style="color:var(--broker)">RabbitMQ</span> · <span style="color:var(--kafka)">Kafka</span>. Красная рамка — ошибка.</div>` +
+    renderStages(t);
+}
+
+/*
+ * Разбивка трассы на этапы: где сервис работал, а где данные были «в пути».
+ *  - HTTP: client-span вызывающего содержит server-span вызываемого; разница по краям = сеть туда/обратно;
+ *  - брокер: от начала publish (producer) до начала обработки (consumer) = брокер + ожидание в очереди;
+ *  - outbox: от конца HTTP-запроса до отправки события = событие ждало relay;
+ *  - работа: длительность server/consumer-span'а минус время его собственных исходящих вызовов.
+ */
+function renderStages(t) {
+  const spans = t.spans, byId = {};
+  spans.forEach(s => byId[s.spanID] = s);
+  const tag = (s, k) => (s.tags.find(x => x.key === k) || {}).value;
+  const kind = s => tag(s, 'span.kind');
+  const svc = s => t.processes[s.processID].serviceName.replace('-service', '');
+  const parent = s => { const r = (s.references || []).find(x => byId[x.spanID]); return r ? byId[r.spanID] : null; };
+  const isEntry = s => kind(s) === 'server' || kind(s) === 'consumer';
+  const children = {};
+  spans.forEach(s => { const p = parent(s); if (p) (children[p.spanID] = children[p.spanID] || []).push(s); });
+
+  // собственное время: минус объединение интервалов исходящих вызовов (client/producer) внутри сервиса
+  function selfTime(s) {
+    const out = [];
+    const walk = x => (children[x.spanID] || []).forEach(c => {
+      if (isEntry(c)) return;
+      if (kind(c) === 'client' || kind(c) === 'producer') out.push([c.startTime, c.startTime + c.duration]);
+      else walk(c);
+    });
+    walk(s);
+    out.sort((a, b) => a[0] - b[0]);
+    let busy = 0, cur = null;
+    for (const [a, b] of out) {
+      if (!cur || a > cur[1]) { if (cur) busy += cur[1] - cur[0]; cur = [a, b]; } else cur[1] = Math.max(cur[1], b);
+    }
+    if (cur) busy += cur[1] - cur[0];
+    return Math.max(0, s.duration - busy);
+  }
+
+  const rows = [];
+  const add = (at, type, text, us) => rows.push({ at, type, text, ms: Math.max(0, us) / 1000 });
+  [...spans].sort((a, b) => a.startTime - b.startTime).forEach(s => {
+    const p = parent(s);
+    if (s.operationName.startsWith('outbox relay') && p) {
+      add(s.startTime, 'wait', `outbox: событие ждало отправки после ответа клиенту`, s.startTime - (p.startTime + p.duration));
+    }
+    if (kind(s) === 'server') {
+      if (p && kind(p) === 'client') {
+        const there = s.startTime - p.startTime, back = (p.startTime + p.duration) - (s.startTime + s.duration);
+        add(s.startTime, 'net', `${svc(p)} → ${svc(s)} · HTTP: сеть туда ${(there / 1000).toFixed(1)} + обратно ${(back / 1000).toFixed(1)} мс`, there + back);
+      }
+      add(s.startTime, 'work', `${svc(s)}: обработка ${s.operationName.replace('http ', '')}`, selfTime(s));
+    }
+    if (kind(s) === 'consumer') {
+      const system = tag(s, 'messaging.system') === 'kafka' ? 'kafka' : 'rabbit';
+      if (p) add(s.startTime, system, `${svc(p)} → ${svc(s)} · ${system === 'kafka' ? 'Kafka' : 'RabbitMQ'}: в пути (брокер + очередь)`, s.startTime - p.startTime);
+      const err = tag(s, 'error') === true || tag(s, 'otel.status_code') === 'ERROR';
+      add(s.startTime, 'work', `${svc(s)}: обработка события ${s.operationName.replace(' receive', '')}${err ? ' ✗ ошибка' : ''}`, selfTime(s));
+    }
+  });
+  if (!rows.length) return '';
+
+  const META = {
+    work: ['⚙', 'var(--inventory)', 'работа сервисов'],
+    net: ['⇄', 'var(--order)', 'сеть HTTP'],
+    rabbit: ['✉', 'var(--broker)', 'в пути через RabbitMQ'],
+    kafka: ['✉', 'var(--kafka)', 'в пути через Kafka'],
+    wait: ['⏳', 'var(--warn)', 'ожидание в outbox']
+  };
+  const totals = {};
+  rows.forEach(r => totals[r.type] = (totals[r.type] || 0) + r.ms);
+  const max = Math.max(...rows.map(r => r.ms), 0.1);
+  const min = Math.min(...spans.map(s => s.startTime));
+  const end = Math.max(...spans.map(s => s.startTime + s.duration));
+  const fmt = v => v >= 100 ? v.toFixed(0) : v.toFixed(1);
+
+  return `<div class="stages">
+    <h2 style="margin-bottom:4px">Куда ушло время <span class="muted">от первого span'а до последнего: ${fmt((end - min) / 1000)} мс</span></h2>
+    <div class="sum">${Object.keys(META).filter(k => totals[k] != null).map(k =>
+      `<div><span style="color:${META[k][1]}">${META[k][0]} ${META[k][2]}</span>: <b>${fmt(totals[k])} мс</b></div>`).join('')}</div>
+    ${rows.map(r => `<div class="st">
+      <div class="ico" style="color:${META[r.type][1]}">${META[r.type][0]}</div>
+      <div>${esc(r.text)}</div>
+      <div class="mini"><div style="width:${r.ms / max * 100}%;background:${META[r.type][1]}"></div></div>
+      <div class="v">${fmt(r.ms)} мс</div></div>`).join('')}
+    <div class="hint" style="margin-top:6px">Работа — собственное время сервиса без ожидания соседей.
+      Сеть HTTP — разница между тем, сколько ждал вызывающий и сколько работал вызываемый (включая установку соединения и сериализацию; на первом запросе после простоя заметно больше).
+      В пути — от начала публикации до начала обработки (сам брокер + очередь, если потребитель занят или лежал).</div>
+  </div>`;
+}
+
+setupSeg('transport');
+setupSeg('client');
+updateMode();
+refresh();
+setInterval(refresh, 1500);
+</script>
+</body>
+</html>

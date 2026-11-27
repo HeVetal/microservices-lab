@@ -1,0 +1,12 @@
+spring:
+  application:
+    name: order-service
+  config:
+    import: classpath:lab-common.yml
+  task:
+    scheduling:
+      pool:
+        size: 2   # отдельный поток outbox-relay на каждый брокер
+lab:
+  queue: order.q
+  topics: inventory.rejected,payment.completed,payment.failed
