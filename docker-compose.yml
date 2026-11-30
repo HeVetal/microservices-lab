@@ -1,8 +1,8 @@
 name: microservices-lab
 
+# Каждый сервис собирается своим Dockerfile. Контекст — корень репозитория,
+# потому что бизнес-сервисам нужна ещё библиотека platform/lab-platform.
 x-service: &service
-  build:
-    context: .
   restart: unless-stopped
   depends_on:
     postgres: { condition: service_healthy }
@@ -61,24 +61,28 @@ services:
 
   order-service:
     <<: *service
-    build: { context: ., args: { MODULE: order-service } }
-    environment:
-      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/orders
+    build: { context: ., dockerfile: services/order-service/Dockerfile }
     ports: ["18081:8080"]
 
   inventory-service:
     <<: *service
-    build: { context: ., args: { MODULE: inventory-service } }
-    environment:
-      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/inventory
+    build: { context: ., dockerfile: services/inventory-service/Dockerfile }
     ports: ["18082:8080"]
 
   billing-service:
     <<: *service
-    build: { context: ., args: { MODULE: billing-service } }
-    environment:
-      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/billing
+    build: { context: ., dockerfile: services/billing-service/Dockerfile }
     ports: ["18083:8080"]
+
+  # Служебный сервис стенда: смотрит в Kafka и RabbitMQ, переотправляет из DLQ/DLT, чистит брокеры.
+  # Бизнес-сервисы о нём не знают: его можно остановить, заказы продолжат работать.
+  lab-console:
+    build: { context: ., dockerfile: tools/lab-console/Dockerfile }
+    restart: unless-stopped
+    depends_on:
+      rabbitmq: { condition: service_healthy }
+      kafka: { condition: service_healthy }
+    ports: ["18089:8080"]
 
   ui:
     image: nginx:1.27-alpine

@@ -5,7 +5,12 @@
     <file url="file://$PROJECT_DIR$/inventory-service/src/main/java" charset="UTF-8" />
     <file url="file://$PROJECT_DIR$/lab-common/src/main/java" charset="UTF-8" />
     <file url="file://$PROJECT_DIR$/order-service/src/main/java" charset="UTF-8" />
+    <file url="file://$PROJECT_DIR$/platform/lab-platform/src/main/java" charset="UTF-8" />
+    <file url="file://$PROJECT_DIR$/services/billing-service/src/main/java" charset="UTF-8" />
+    <file url="file://$PROJECT_DIR$/services/inventory-service/src/main/java" charset="UTF-8" />
+    <file url="file://$PROJECT_DIR$/services/order-service/src/main/java" charset="UTF-8" />
     <file url="file://$PROJECT_DIR$/src/main/java" charset="UTF-8" />
     <file url="file://$PROJECT_DIR$/src/main/resources" charset="UTF-8" />
+    <file url="file://$PROJECT_DIR$/tools/lab-console/src/main/java" charset="UTF-8" />
   </component>
 </project>

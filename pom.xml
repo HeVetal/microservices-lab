@@ -4,37 +4,22 @@
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
     <modelVersion>4.0.0</modelVersion>
 
-    <parent>
-        <groupId>org.springframework.boot</groupId>
-        <artifactId>spring-boot-starter-parent</artifactId>
-        <version>3.5.0</version>
-        <relativePath/>
-    </parent>
-
+    <!--
+      Только для удобства: открыть все проекты в IDE одним махом или собрать всё одной командой.
+      Это НЕ родитель: ни один проект от него не наследуется. У каждого сервиса свой pom
+      с родителем spring-boot-starter-parent, свои зависимости и версии, и собирается он сам по себе
+      (так его и собирает Dockerfile).
+    -->
     <groupId>lab</groupId>
-    <artifactId>microservices-lab</artifactId>
+    <artifactId>microservices-lab-workspace</artifactId>
     <version>1.0.0</version>
     <packaging>pom</packaging>
 
     <modules>
-        <module>lab-common</module>
-        <module>order-service</module>
-        <module>inventory-service</module>
-        <module>billing-service</module>
+        <module>platform/lab-platform</module>
+        <module>services/order-service</module>
+        <module>services/inventory-service</module>
+        <module>services/billing-service</module>
+        <module>tools/lab-console</module>
     </modules>
-
-    <properties>
-        <java.version>21</java.version>
-        <resilience4j.version>2.2.0</resilience4j.version>
-    </properties>
-
-    <dependencyManagement>
-        <dependencies>
-            <dependency>
-                <groupId>lab</groupId>
-                <artifactId>lab-common</artifactId>
-                <version>${project.version}</version>
-            </dependency>
-        </dependencies>
-    </dependencyManagement>
 </project>

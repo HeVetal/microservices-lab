@@ -1,8 +1,0 @@
-spring:
-  application:
-    name: inventory-service
-  config:
-    import: classpath:lab-common.yml
-lab:
-  queue: inventory.q
-  topics: order.created,payment.failed

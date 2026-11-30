@@ -1,0 +1,74 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: order-service
+  datasource:
+    url: jdbc:postgresql://postgres:5432/orders   # своя база; в базы соседей сервис не ходит
+    username: lab
+    password: lab
+  sql:
+    init:
+      mode: always          # schema.sql создаёт таблицы при старте
+  task:
+    scheduling:
+      pool:
+        size: 2             # отдельный поток outbox-relay на каждый брокер
+
+  rabbitmq:
+    host: rabbitmq
+    connection-timeout: 2s          # брокер лежит -> быстро узнаём, а не висим минуту
+    publisher-confirm-type: simple  # издатель ждёт подтверждения, что брокер принял сообщение
+    template:
+      observation-enabled: true     # трассировка публикации (trace-context уходит в заголовки сообщения)
+    listener:
+      simple:
+        observation-enabled: true   # и продолжается у потребителя — получается одна сквозная трасса
+        default-requeue-rejected: false
+        retry:                      # 3 попытки с паузой, потом — в DLQ
+          enabled: true
+          max-attempts: 3
+          initial-interval: 500ms
+          multiplier: 2
+
+  kafka:
+    bootstrap-servers: kafka:9092
+    template:
+      observation-enabled: true     # trace-context уходит в заголовки записи Kafka
+    listener:
+      observation-enabled: true
+    producer:                       # ключ и значение — строки: значение уже готовый JSON из outbox
+      acks: all                     # запись подтверждена, только когда легла в лог
+      properties:
+        max.block.ms: 3000          # Kafka лежит -> быстро узнаём, а не висим минуту
+        request.timeout.ms: 2000
+        delivery.timeout.ms: 5000
+    consumer:
+      group-id: ${spring.application.name}   # consumer group = сервис
+      auto-offset-reset: earliest
+    admin:
+      properties:
+        request.timeout.ms: 2000
+        default.api.timeout.ms: 3000
+
+# Адреса соседей для синхронного режима
+clients:
+  inventory-url: http://inventory-service:8080
+  billing-url: http://billing-service:8080
+
+management:
+  tracing:
+    sampling:
+      probability: 1.0
+  otlp:
+    tracing:
+      endpoint: http://jaeger:4318/v1/traces
+  endpoints:
+    web:
+      exposure:
+        include: health
+
+logging:
+  pattern:
+    level: "%5p [${spring.application.name},%X{traceId:-},%X{spanId:-}]"

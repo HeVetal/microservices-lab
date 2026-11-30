@@ -1,0 +1,28 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: lab-console
+  rabbitmq:
+    host: rabbitmq
+    connection-timeout: 2s
+  kafka:
+    bootstrap-servers: kafka:9092
+    producer:
+      acks: all
+      properties:
+        max.block.ms: 3000
+        request.timeout.ms: 2000
+        delivery.timeout.ms: 5000
+    admin:
+      properties:
+        request.timeout.ms: 2000
+        default.api.timeout.ms: 3000
+
+# HTTP API консоли RabbitMQ — чтобы получить список очередей для очистки
+lab:
+  rabbit-management:
+    url: http://rabbitmq:15672
+    user: guest
+    password: guest

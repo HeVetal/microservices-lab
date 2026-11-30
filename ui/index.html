@@ -131,7 +131,7 @@
   </section>
 
   <section class="panel s12">
-    <h2>Хаос: ломаем сервисы <span class="muted">(не влияет на /api/state — панель продолжает видеть базы)</span></h2>
+    <h2>Хаос: ломаем сервисы <span class="muted">(только бизнес-API /api/** и слушатели брокеров; служебные /lab/** работают — панель продолжает видеть базы)</span></h2>
     <div class="chaos" id="chaos"></div>
   </section>
 
@@ -179,17 +179,17 @@
   <section class="panel s12 hint">
     <h2>Что попробовать</h2>
     <ol>
-      <li><b>Медленный сосед.</b> inventory → задержка 3000 мс. SYNC-наивный висит 3+ с (и держит поток). Resilient — таймаут 1 с ×3 попытки, после нескольких заказов предохранитель <b>OPEN</b> и отказ мгновенный. ASYNC — ответ 202 за ~20 мс, заказ просто дольше в PENDING.</li>
-      <li><b>Сервис упал.</b> billing → down. SYNC: FAILED + компенсация на складе. ASYNC: сообщения копятся в <code>billing.q</code>; включите billing обратно — очередь «рассосётся», заказы станут CONFIRMED. Ничего не потеряно.</li>
-      <li><b>Нестабильный сосед.</b> billing → сбои 30%. SYNC-resilient часто спасает retry (видно в шагах). ASYNC: Spring повторяет доставку 3 раза, а при 100% сбоев сообщение уходит в <code>billing.q.dlq</code>.</li>
-      <li><b>Упал брокер.</b> <code>docker compose stop rabbitmq</code> → ASYNC-заказы всё равно принимаются, растёт «outbox: N ждут»; <code>docker compose start rabbitmq</code> → улетают. SYNC брокер не нужен вовсе.</li>
-      <li><b>Дубль события.</b> Кнопка «дубль» у ASYNC-заказа: тот же eventId приходит второй раз, склад его пропускает (счётчик дублей), товар второй раз не списан.</li>
+      <li><b>Медленный сосед.</b> inventory → задержка 3000 мс. HTTP · наивный висит 3+ с (и держит поток). HTTP · resilient — таймаут 1 с ×3 попытки, после нескольких заказов предохранитель <b>OPEN</b> и отказ мгновенный. RabbitMQ / Kafka — ответ 202 за ~20 мс, заказ просто дольше в PENDING.</li>
+      <li><b>Сервис упал.</b> billing → down. HTTP: FAILED + компенсация на складе. RabbitMQ: сообщения копятся в <code>billing-service.inventory.reserved</code>; поднимите billing — очередь «рассосётся», заказы станут CONFIRMED. Ничего не потеряно.</li>
+      <li><b>Нестабильный сосед.</b> billing → сбои 30%. HTTP · resilient часто спасает retry (видно в шагах). RabbitMQ: Spring повторяет доставку 3 раза, а при 100% сбоев сообщение уходит в <code>billing-service.inventory.reserved.dlq</code> — кнопка «переотправить» в строке DLQ.</li>
+      <li><b>Упал брокер.</b> <code>docker compose stop rabbitmq</code> → RabbitMQ-заказы всё равно принимаются, растёт «outbox: N ждут»; <code>docker compose start rabbitmq</code> → улетают. HTTP брокер не нужен вовсе.</li>
+      <li><b>Дубль события.</b> Кнопка «дубль» у асинхронного заказа: тот же eventId приходит второй раз, склад его пропускает (счётчик дублей), товар второй раз не списан.</li>
       <li><b>Kafka: история.</b> Проведите несколько заказов через Kafka и нажмите «прочитать всё с offset 0» — все события на месте, хотя их уже обработали. Из RabbitMQ обработанное сообщение не достать.</li>
       <li><b>Kafka: порядок и партиции.</b> Ключ записи = orderId, поэтому все события одного заказа лежат в одной партиции (в истории у них одинаковый p) и читаются строго по порядку. Разные заказы разъезжаются по p0/p1/p2 и обрабатываются независимо.</li>
       <li><b>Kafka: lag вместо очереди.</b> Уроните billing и проведите Kafka-заказы ×5: записи никуда не «копятся» — они уже в логе, растёт только lag группы billing. Поднимите — lag уйдёт в 0.</li>
-      <li><b>Kafka: ядовитая запись.</b> billing → сбои 100%, Kafka-заказ: 3 попытки, затем запись в <code>inventory.reserved.DLT</code>. Пока идут повторы, вся партиция стоит. «Переотправить» берёт и DLQ, и DLT.</li>
-      <li><b>Упала Kafka.</b> <code>docker compose stop kafka</code> → Kafka-заказы принимаются (outbox копит), RabbitMQ-заказы идут как ни в чём не бывало — у каждого транспорта своя очередь отправки.</li>
-      <li><b>Трасса.</b> У SYNC вся работа внутри HTTP-запроса. У ASYNC запрос короткий, а остальные span'ы — потом, в других сервисах, через брокер, с паузами между ними.</li>
+      <li><b>Kafka: ядовитая запись.</b> billing → сбои 100%, Kafka-заказ: 3 попытки, затем запись в <code>inventory.reserved.DLT</code>. Пока идут повторы, вся партиция стоит. Кнопка «переотправить N» в строке DLT.</li>
+      <li><b>Упала Kafka.</b> <code>docker compose stop kafka</code> → Kafka-заказы принимаются (outbox копит), RabbitMQ-заказы идут как ни в чём не бывало — у каждого транспорта свой поток отправки.</li>
+      <li><b>Трасса.</b> У HTTP-заказа вся работа внутри одного запроса. У асинхронного запрос короткий, а остальные span'ы — потом, в других сервисах, через брокер, с паузами между ними.</li>
     </ol>
   </section>
 </main>
@@ -250,26 +250,34 @@ async function order(mode, resilient, transport) {
   refresh();
 }
 
+// Служебные эндпоинты: у сервисов — /lab/**, у брокеров — отдельный сервис lab-console (/console/api/**)
 async function duplicate(orderId) {
   const id = logStart(`Дубль order.created для заказа #${orderId}`);
-  logEnd(id, await api(`/order/api/orders/${orderId}/duplicate`, {}));
+  logEnd(id, await api(`/order/lab/orders/${orderId}/duplicate-event`, {}));
 }
 
-async function replayDlq(svc) {
-  const id = logStart(`Переотправка DLQ ${svc}.q.dlq`);
-  logEnd(id, await api(`/${svc}/api/dlq/replay`, {}));
+async function replayDlq(queue) {
+  const id = logStart(`Переотправка из ${queue}`);
+  const r = await api(`/console/api/rabbit/replay?queue=${encodeURIComponent(queue)}`, {});
+  if (r.data && r.data.replayed != null) r.data.note = `переотправлено сообщений: ${r.data.replayed}`;
+  logEnd(id, r);
   refresh();
 }
 
-async function replayAll() {
-  for (const s of SERVICES) await replayDlq(s);
+async function replayDlt(topic) {
+  const id = logStart(`Переотправка из ${topic}`);
+  const r = await api(`/console/api/kafka/replay?topic=${encodeURIComponent(topic)}`, {});
+  if (r.data && r.data.replayed != null) r.data.note = `переотправлено записей: ${r.data.replayed}`;
+  logEnd(id, r);
+  refresh();
 }
 
 async function resetAll() {
   for (const s of SERVICES) {
     await setChaos(s, { latencyMs: 0, failureRate: 0, down: false });
-    await api(`/${s}/api/reset`, {});
+    await api(`/${s}/lab/reset`, {});
   }
+  await api('/console/api/reset', {});
   $('log').innerHTML = ''; $('trace').innerHTML = ''; $('history').innerHTML = '';
   refresh();
 }
@@ -300,7 +308,7 @@ function logEnd(id, r) {
 const chaosState = {};
 async function setChaos(svc, patch) {
   const next = { ...(chaosState[svc] || { latencyMs: 0, failureRate: 0, down: false }), ...patch };
-  const r = await api(`/${svc}/chaos`, next);
+  const r = await api(`/${svc}/lab/chaos`, next);
   if (r.status === 200) chaosState[svc] = r.data;
   renderChaos();
 }
@@ -331,14 +339,14 @@ function table(el, rows, cols) {
 
 async function refresh() {
   const [o, i, b, q, k] = await Promise.all([
-    api('/order/api/state').catch(() => ({})), api('/inventory/api/state').catch(() => ({})),
-    api('/billing/api/state').catch(() => ({})),
+    api('/order/lab/state').catch(() => ({})), api('/inventory/lab/state').catch(() => ({})),
+    api('/billing/lab/state').catch(() => ({})),
     api('/rabbit/api/queues?columns=name,messages_ready,messages_unacknowledged,consumers').catch(() => ({})),
-    api('/order/api/state/kafka').catch(() => ({}))
+    api('/console/api/kafka').catch(() => ({}))
   ]);
   renderKafka(k);
   for (const s of SERVICES) {
-    const c = await api(`/${s}/chaos`).catch(() => ({}));
+    const c = await api(`/${s}/lab/chaos`).catch(() => ({}));
     chaosState[s] = c.status === 200 ? c.data : null;
   }
   renderChaos();
@@ -376,33 +384,29 @@ async function refresh() {
     ['ready', r => r.messages_ready ? `<b style="color:var(--warn)">${r.messages_ready}</b>` : 0],
     ['unacked', r => r.messages_unacknowledged], ['потребителей', r => r.consumers ? r.consumers : badge('0')],
     ['', r => r.name.endsWith('.dlq') && r.messages_ready
-      ? `<button class="small" onclick="replayDlq('${r.name.split('.')[0]}')">переотправить</button>` : '']]);
+      ? `<button class="small" onclick="replayDlq('${r.name}')">переотправить</button>` : '']]);
 }
 
 // ---------- Kafka ----------
 function renderKafka(k) {
   const el = $('kafka');
-  if (!k || k.status !== 200) { el.innerHTML = '<tr><td class="muted">нет связи с order-service</td></tr>'; return; }
+  if (!k || k.status !== 200) { el.innerHTML = '<tr><td class="muted">нет связи с lab-console</td></tr>'; return; }
   if (k.data.error) { el.innerHTML = `<tr><td style="color:var(--bad)">${esc(k.data.error)}</td></tr>`; return; }
   table(el, k.data.topics, [
     ['топик', r => r.topic.endsWith('.DLT') ? `<span style="color:var(--bad)">${r.topic}</span>` : r.topic],
     ['записей', r => r.records ? `<b>${r.records}</b>` : 0],
     ['p0 / p1 / p2', r => `<span class="muted">${r.partitions.join(' / ')}</span>`],
-    ['', r => r.topic.endsWith('.DLT') && dltPending(r) ? `<button class="small" onclick="replayAll()">переотправить ${dltPending(r)}</button>` : ''],
-    ['lag по consumer group', r => Object.entries(r.lag).map(([g, v]) =>
+    ['', r => r.pending ? `<button class="small" onclick="replayDlt('${r.topic}')">переотправить ${r.pending}</button>` : ''],
+    ['lag по consumer group', r => r.topic.endsWith('.DLT')
+      ? (r.records ? (r.pending ? `<b style="color:var(--warn)">ждут переотправки: ${r.pending}</b>` : '<span class="muted">всё переотправлено (записи остаются — это лог)</span>') : '<span class="muted">—</span>')
+      : Object.entries(r.lag).map(([g, v]) =>
       `${g.replace('-service', '')}: ${v ? `<b style="color:var(--warn)">${v}</b>` : 0}`).join(' · ') || '<span class="muted">никто не читает</span>']
   ]);
 }
 
-// DLT — тоже лог: после переотправки записи остаются, поэтому «ждут» = lag группы *-dlt-replay
-function dltPending(r) {
-  const replay = Object.entries(r.lag).filter(([g]) => g.endsWith('-dlt-replay'));
-  return replay.length ? replay.reduce((a, [, v]) => a + v, 0) : r.records;
-}
-
 async function loadHistory() {
   $('history').innerHTML = '<div class="hint">читаем…</div>';
-  const r = await api('/order/api/state/kafka/history').catch(() => ({}));
+  const r = await api('/console/api/kafka/history').catch(() => ({}));
   if (r.status !== 200) { $('history').innerHTML = '<div class="hint">Kafka недоступна</div>'; return; }
   const ev = r.data.events;
   $('history').innerHTML = `<div class="hint">Прочитано ${ev.length} записей за ${r.ms} мс</div><table>` +

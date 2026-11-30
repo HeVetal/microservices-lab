@@ -11,9 +11,11 @@
        │ outbox                    │                │
        ▼                           ▼                ▼
   ═══════════════════ RabbitMQ: exchange lab.events (topic) ═══════════════════
-   order.created → inventory.q    inventory.reserved → billing.q
-   inventory.rejected / payment.completed / payment.failed → order.q
-   payment.failed → inventory.q (компенсация)
+   очередь на каждую пару «сервис + событие», имя = <сервис>.<событие>, у каждой своя .dlq:
+   order.created      → inventory-service.order.created
+   inventory.reserved → billing-service.inventory.reserved
+   inventory.rejected / payment.completed / payment.failed → order-service.<событие>
+   payment.failed     → inventory-service.payment.failed (компенсация)
 
   ═══════════════════ Kafka: топик на каждый тип события, 3 партиции, key = orderId ═══
    order.created  inventory.reserved  inventory.rejected  payment.completed  payment.failed  (+ *.DLT)
@@ -28,6 +30,46 @@
 | order-service | `orders` | 18081 | заказы, outbox, Circuit Breaker / Retry |
 | inventory-service | `inventory` | 18082 | склад, резервы |
 | billing-service | `billing` | 18083 | счёт клиента (баланс 1000), платежи |
+| lab-console | — | 18089 | служебный: Kafka (топики, lag, история, DLT) и RabbitMQ (DLQ, очистка) |
+
+## Структура репозитория
+
+```
+services/                 бизнес-микросервисы — каждый самостоятельный Maven-проект со своим pom и Dockerfile
+  order-service/
+  inventory-service/
+  billing-service/
+platform/lab-platform/    служебная библиотека стенда («шасси»): хаос и заголовок X-Trace-Id
+tools/lab-console/        служебный сервис стенда: смотрит в Kafka и RabbitMQ, переотправляет из DLQ/DLT
+ui/                       панель (один HTML-файл)
+infra/                    init-скрипт Postgres, nginx-прокси панели
+pom.xml                   только для IDE: открыть все проекты разом; ни один проект от него не наследуется
+```
+
+**Что общего у сервисов — только JSON событий и имена топиков/очередей.** Общей библиотеки с классами событий нет:
+каждый сервис описывает в пакете `events/` то, что публикует, и только те поля, которые читает. Например, billing
+принимает `InventoryReserved(eventId, orderId, amount)` и ничего не знает про товар. Поэтому сервис можно поменять и
+выпустить, не пересобирая остальные. Цена — дублирование: топология RabbitMQ, публикация в брокеры и идемпотентность
+в каждом сервисе свои. Это сознательный выбор: в микросервисах дублирование дешевле общей связности.
+
+`lab-platform` — единственная общая зависимость, и в ней нет ничего бизнесового. Она подключается auto-configuration'ом,
+бизнес-код её не импортирует: убери зависимость — сервис работает, просто без хаоса.
+
+**Пакеты внутри сервиса** (на примере order-service):
+
+| Пакет | Что там | В настоящем сервисе |
+|---|---|---|
+| `api/` | HTTP API (`/api/**`) | да |
+| `domain/` | бизнес-логика, не знает про HTTP и брокеры | да |
+| `sync/` | синхронная цепочка: таймауты, Retry, Circuit Breaker, компенсация | да |
+| `async/` | асинхронный заказ и реакция на итоговые события саги | да |
+| `outbox/` | transactional outbox и relay в брокеры | да |
+| `events/` | контракт: что публикуем и что принимаем | да |
+| `messaging/` | шаг саги, идемпотентность, интерфейс `EventPublisher`; `rabbit/` и `kafka/` — топология, слушатели, публикация | да |
+| `labtools/` | служебное для панели (`/lab/**`): состояние базы, сброс, «дубль» события | **нет** |
+
+Слушатели брокеров тонкие: получили событие → передали в общую логику саги вместе со «своим» `EventPublisher`,
+чтобы ответ ушёл тем же брокером. Логика одна на оба транспорта.
 
 ## Запуск
 
@@ -45,50 +87,57 @@ docker compose up -d --build
 
 Остановить: `docker compose down` (с `-v` — ещё и стереть данные).
 
+После обновления стенда со старой структуры (`lab-common`, очереди `*.q`) запустите один раз `docker compose down -v`:
+иначе в RabbitMQ останутся старые очереди без потребителей, а в Postgres — старые таблицы.
+
 ## Где смотреть код
 
 | Тема | Файл |
 |---|---|
-| Синхронная цепочка, таймауты, Retry, Circuit Breaker, компенсация | `order-service/.../SyncFlow.java` |
-| Transactional outbox, сага, восстановление трассы | `order-service/.../AsyncFlow.java` |
-| Идемпотентный потребитель, `select ... for update` | `inventory-service/.../InventoryApplication.java` |
-| Топология брокера, DLQ | `lab-common/.../Topics.java` |
-| Kafka: топики, DLT, lag, чтение истории с offset 0 | `lab-common/.../KafkaSetup.java` |
-| Публикация в выбранный брокер с подтверждением | `lab-common/.../EventBus.java` |
-| Хаос (задержка, сбои, «упал») | `lab-common/.../Chaos.java`, `LabWebSupport.java` |
-| Повторная отправка из DLQ и DLT | `lab-common/.../DlqReplayController.java` |
-| Настройки ретраев слушателя, трассировки | `lab-common/src/main/resources/lab-common.yml` |
+| Синхронная цепочка, таймауты, Retry, Circuit Breaker, компенсация | `services/order-service/.../sync/SyncOrderFlow.java` |
+| Асинхронный заказ: заказ + событие в одной транзакции | `services/order-service/.../async/AsyncOrderFlow.java`, `outbox/Outbox.java` |
+| Outbox relay, восстановление трассы, поток на брокер | `services/order-service/.../outbox/OutboxRelay.java` |
+| Шаг саги склада, `select ... for update` | `services/inventory-service/.../messaging/InventorySaga.java`, `domain/InventoryService.java` |
+| Идемпотентный потребитель | `services/*/.../messaging/ProcessedEvents.java` |
+| Контракт событий сервиса | `services/*/.../events/` |
+| RabbitMQ: очередь на событие, DLQ | `services/*/.../messaging/rabbit/RabbitConfig.java` |
+| Kafka: топики, DLT, обработка ошибок | `services/*/.../messaging/kafka/KafkaConfig.java` |
+| Публикация с подтверждением брокера | `services/*/.../messaging/{rabbit,kafka}/*EventPublisher.java` |
+| Настройки ретраев слушателя, трассировки | `services/*/src/main/resources/application.yml` |
+| Хаос (задержка, сбои, «упал») | `platform/lab-platform/.../chaos/` |
+| Kafka: lag, чтение истории с offset 0, переотправка из DLT | `tools/lab-console/.../kafka/KafkaInspector.java` |
+| RabbitMQ: переотправка из DLQ | `tools/lab-console/.../rabbit/RabbitTools.java` |
 
 ## Эксперименты
 
 Сценарии перечислены внизу панели. Что в них видно:
 
 1. **Медленный сосед (inventory 3000 мс).**
-   Наивный SYNC ждёт 3+ с, и всё это время держит поток Tomcat. Под нагрузкой (×10) потоки кончаются — тормозит уже order.
+   Наивный HTTP-клиент ждёт 3+ с, и всё это время держит поток Tomcat. Под нагрузкой (×10) потоки кончаются — тормозит уже order.
    Resilient: таймаут 1 с, 3 попытки, потом Circuit Breaker переходит в OPEN и отвечает отказом за 3 мс, не трогая соседа.
-   ASYNC: клиент получает 202 за ~20 мс, заказ просто дольше висит в PENDING.
+   RabbitMQ / Kafka: клиент получает 202 за ~20 мс, заказ просто дольше висит в PENDING.
 
 2. **«Призрачный резерв»: таймаут — это не отказ.** Там же, в resilient-режиме: order решил, что склад не ответил (FAILED),
    а склад через 3 с всё-таки зарезервировал товар. Ретраи только усугубили бы ситуацию, если бы операция не была идемпотентной
    по `orderId`. В синхронном мире это лечат идемпотентностью, сверками и «отложенными» компенсациями.
 
-3. **Сервис упал (billing down).** SYNC: FAILED и компенсация — резерв на складе снимается отдельным HTTP-вызовом (RELEASED).
-   Если упадёт и склад, компенсация не пройдёт, и резерв зависнет. ASYNC: сообщения копятся в `billing.q`, а после подъёма сервиса
+3. **Сервис упал (billing down).** HTTP: FAILED и компенсация — резерв на складе снимается отдельным HTTP-вызовом (RELEASED).
+   Если упадёт и склад, компенсация не пройдёт, и резерв зависнет. RabbitMQ: сообщения копятся в `billing-service.inventory.reserved`, а после подъёма сервиса
    обрабатываются. Ничего не теряется.
 
 4. **Ядовитое сообщение / DLQ (billing 100% сбоев).** Spring повторяет доставку трижды (0.5 с → 1 с), потом сообщение уходит
-   в `billing.q.dlq`, а заказ остаётся PENDING. Кнопка «переотправить» возвращает сообщения из DLQ в обработку.
+   в `billing-service.inventory.reserved.dlq`, а заказ остаётся PENDING. Кнопка «переотправить» возвращает сообщения из DLQ в обработку.
    В проде на DLQ ставят алерт.
 
-5. **Упал брокер** (`docker compose stop rabbitmq`). ASYNC-заказы принимаются как раньше: заказ и событие пишутся в одну
+5. **Упал брокер** (`docker compose stop rabbitmq`). RabbitMQ-заказы принимаются как раньше: заказ и событие пишутся в одну
    транзакцию (outbox), счётчик «outbox: N ждут» растёт. После `docker compose start rabbitmq` события улетают.
    Если бы мы публиковали прямо из HTTP-обработчика, заказ сохранился бы, а событие потерялось.
 
 6. **Дубль.** Брокер гарантирует доставку *как минимум один раз* (at-least-once). Кнопка «дубль» повторно отправляет то же
    `order.created`; склад видит знакомый `eventId` в `processed_event` и пропускает его.
 
-7. **Трассы.** Trace-context передаётся в HTTP-заголовке `traceparent` и в заголовках AMQP-сообщений, поэтому вся сага —
-   одна трасса через три сервиса. В SYNC всё вложено в один HTTP-запрос. В ASYNC запрос короткий, а остальные span'ы идут
+7. **Трассы.** Trace-context передаётся в HTTP-заголовке `traceparent` и в заголовках сообщений RabbitMQ и записей Kafka, поэтому вся сага —
+   одна трасса через три сервиса. В HTTP-режиме всё вложено в один HTTP-запрос. В асинхронном запрос короткий, а остальные span'ы идут
    позже и в других сервисах. Если брокер лежал, между ними видна пауза.
 
 ### Kafka
@@ -108,7 +157,7 @@ docker compose up -d --build
 11. **Ядовитая запись.** billing → 100% сбоев и Kafka-заказ: 3 попытки, затем запись уходит в `inventory.reserved.DLT`.
     В Kafka нет подтверждения каждого сообщения отдельно, потребитель просто двигает offset, поэтому пока идут повторы,
     **вся партиция стоит**. Без DLT одна битая запись остановила бы обработку навсегда.
-    DLT — тоже лог: после переотправки записи в нём остаются, а что уже переотправлено, помнит группа `*-dlt-replay`.
+    DLT — тоже лог: после переотправки записи в нём остаются, а что уже переотправлено, помнит группа `lab-console.dlt-replay`.
 
 12. **Упала Kafka** (`docker compose stop kafka`). Kafka-заказы принимаются, события ждут в outbox. RabbitMQ-заказы идут
     как обычно, потому что у каждого транспорта свой поток отправки. Когда поток был общий, зависшая отправка в мёртвую
@@ -169,4 +218,6 @@ CDC/репликация данных между сервисами, event sourc
 - Exactly-once (транзакции Kafka) не используется: at-least-once плюс идемпотентные потребители — основной практический подход.
 - Один Postgres-сервер на три базы — ради экономии памяти. Изоляция на уровне баз сохраняется.
 - Хаос «down» имитирует падение: HTTP отвечает 503, слушатели остановлены. Настоящее падение — `docker compose stop billing-service`.
-- Компенсация в SYNC-режиме не повторяется при сбое. В проде её доводят до конца ретраями или через очередь.
+- Топики Kafka объявляет каждый сервис сам (те, что публикует и слушает). В проде топиками обычно управляет инфраструктура.
+- Один репозиторий и общий `docker compose` — ради удобства стенда. Независимость сервисов здесь в коде и сборке, а не в отдельных репозиториях.
+- Компенсация в HTTP-режиме не повторяется при сбое. В проде её доводят до конца ретраями или через очередь.
