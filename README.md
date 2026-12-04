@@ -61,7 +61,7 @@ pom.xml                   только для IDE: открыть все про�
 |---|---|---|
 | `api/` | HTTP API (`/api/**`) | да |
 | `domain/` | бизнес-логика, не знает про HTTP и брокеры | да |
-| `sync/` | синхронная цепочка: таймауты, Retry, Circuit Breaker, компенсация | да |
+| `sync/` | синхронная сага (`SyncOrderFlow`) и HTTP-клиенты соседей: таймауты, Retry, Circuit Breaker | да |
 | `async/` | асинхронный заказ и реакция на итоговые события саги | да |
 | `outbox/` | transactional outbox и relay в брокеры | да |
 | `events/` | контракт: что публикуем и что принимаем | да |
@@ -94,7 +94,9 @@ docker compose up -d --build
 
 | Тема | Файл |
 |---|---|
-| Синхронная цепочка, таймауты, Retry, Circuit Breaker, компенсация | `services/order-service/.../sync/SyncOrderFlow.java` |
+| Синхронная сага: склад → оплата → компенсация | `services/order-service/.../sync/SyncOrderFlow.java` |
+| HTTP-клиенты соседей: бизнес-ответы 409/402 | `services/order-service/.../sync/InventoryClient.java`, `BillingClient.java` |
+| Таймауты, Retry, Circuit Breaker | `services/order-service/.../sync/NeighbourHttp.java` |
 | Асинхронный заказ: заказ + событие в одной транзакции | `services/order-service/.../async/AsyncOrderFlow.java`, `outbox/Outbox.java` |
 | Outbox relay, восстановление трассы, поток на брокер | `services/order-service/.../outbox/OutboxRelay.java` |
 | Шаг саги склада, `select ... for update` | `services/inventory-service/.../messaging/InventorySaga.java`, `domain/InventoryService.java` |

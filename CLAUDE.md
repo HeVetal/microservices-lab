@@ -61,7 +61,7 @@ HTTP, RabbitMQ и Kafka. Цель — наглядно показать разн
   С одним общим потоком упавшая Kafka (до 3 с на попытку) задерживала события RabbitMQ: head-of-line blocking.
 - Relay останавливается на первой ошибке, чтобы не нарушать порядок событий.
 - В outbox сохраняется `traceparent`, а relay восстанавливает родительский span. Без этого сага рвётся на несколько трасс.
-- `SyncOrderFlow.post()` превращает `CancellationException` от JDK HttpClient в `ResourceAccessException`.
+- `NeighbourHttp.post()` превращает `CancellationException` от JDK HttpClient в `ResourceAccessException`.
   Иначе таймаут не повторяется ретраем и не учитывается Circuit Breaker'ом.
 - К бинам, которые проксируются (`@Transactional`, аспект хаоса), обращайся через методы, а не через поля: у CGLIB-прокси поля пустые.
 - Записи из Kafka DLT после переотправки **остаются в топике** (это лог). Что уже переотправлено, помнит группа
