@@ -17,6 +17,7 @@ public class KafkaListeners {
         this.reply = reply;
     }
 
+    /** inventory.reserved от inventory-service → списание в {@link BillingSaga}. Ответ уходит через Kafka. */
     @KafkaListener(topics = EventTypes.INVENTORY_RESERVED)
     public void onInventoryReserved(InventoryReserved event) {
         saga.onInventoryReserved(event, reply);

@@ -17,6 +17,7 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
  */
 @SpringBootApplication
 public class InventoryServiceApplication {
+    /** Запуск Spring Boot: HTTP API склада и слушатели RabbitMQ и Kafka. */
     public static void main(String[] args) {
         SpringApplication.run(InventoryServiceApplication.class, args);
     }

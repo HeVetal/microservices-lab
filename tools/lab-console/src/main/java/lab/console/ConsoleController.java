@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
+/** HTTP API lab-console для панели: состояние Kafka, история, переотправка из DLT и DLQ, очистка брокеров. */
 @RestController
 @RequestMapping("/api")
 public class ConsoleController {
@@ -22,6 +23,7 @@ public class ConsoleController {
         this.rabbit = rabbit;
     }
 
+    /** GET /api/kafka: топики, offset'ы по партициям и lag групп из {@link KafkaInspector}. Kafka лежит — текст ошибки для панели. */
     @GetMapping("/kafka")
     public Map<String, Object> kafka() {
         try {
@@ -31,16 +33,19 @@ public class ConsoleController {
         }
     }
 
+    /** GET /api/kafka/history: все записи всех топиков событий с offset 0 — для блока «История из Kafka». */
     @GetMapping("/kafka/history")
     public Map<String, Object> history() {
         return Map.of("events", kafka.history());
     }
 
+    /** POST /api/kafka/replay?topic=…DLT: вернуть ещё не переотправленные записи DLT в исходный топик. */
     @PostMapping("/kafka/replay")
     public Map<String, Object> replayDlt(@RequestParam String topic) {
         return Map.of("replayed", kafka.replayDlt(topic));
     }
 
+    /** POST /api/rabbit/replay?queue=….dlq: вернуть сообщения из DLQ в исходную очередь через {@link RabbitTools}. */
     @PostMapping("/rabbit/replay")
     public Map<String, Object> replayDlq(@RequestParam String queue) {
         return Map.of("replayed", rabbit.replayDlq(queue));

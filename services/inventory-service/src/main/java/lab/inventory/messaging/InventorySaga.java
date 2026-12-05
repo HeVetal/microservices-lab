@@ -27,6 +27,10 @@ public class InventorySaga {
         this.processed = processed;
     }
 
+    /**
+     * Заказ создан: зарезервировать товар в {@link InventoryService} и ответить через {@code reply}
+     * событием inventory.reserved (его ждёт billing) или inventory.rejected (его ждёт order). Дубль пропускаем.
+     */
     @Transactional
     public void onOrderCreated(OrderCreated e, EventPublisher reply) {
         if (!processed.firstTime(e.eventId())) {

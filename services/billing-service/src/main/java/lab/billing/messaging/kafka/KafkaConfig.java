@@ -20,6 +20,7 @@ import org.springframework.util.backoff.FixedBackOff;
 public class KafkaConfig {
     static final int PARTITIONS = 3;
 
+    /** Топики, которые KafkaAdmin создаст при старте, если их нет: входящие inventory.reserved (с DLT) и исходящие. */
     @Bean
     public KafkaAdmin.NewTopics billingTopics() {
         return new KafkaAdmin.NewTopics(
@@ -27,6 +28,7 @@ public class KafkaConfig {
                 topic(EventTypes.PAYMENT_COMPLETED), topic(EventTypes.PAYMENT_FAILED));                // публикуем
     }
 
+    /** Описание топика: 3 партиции, 1 реплика (у стенда один брокер). */
     private static NewTopic topic(String name) {
         return TopicBuilder.name(name).partitions(PARTITIONS).replicas(1).build();
     }

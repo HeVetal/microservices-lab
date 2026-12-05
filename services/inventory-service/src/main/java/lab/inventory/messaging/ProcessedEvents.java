@@ -32,6 +32,7 @@ public class ProcessedEvents {
         return first;
     }
 
+    /** Счётчик пропущенных дублей с момента старта. Показывает панель, обнуляет /lab/reset. */
     public AtomicInteger duplicatesSkipped() {
         return duplicatesSkipped;
     }

@@ -22,11 +22,13 @@ public class KafkaEventPublisher implements EventPublisher {
         this.mapper = mapper;
     }
 
+    /** Эта реализация отвечает через Kafka. */
     @Override
     public Transport transport() {
         return Transport.KAFKA;
     }
 
+    /** Событие → JSON, в топик {@code eventType} с ключом orderId; ждать подтверждения до 5 с. Вызывает сага. */
     @Override
     public void publish(String eventType, long orderId, Object event) {
         try {

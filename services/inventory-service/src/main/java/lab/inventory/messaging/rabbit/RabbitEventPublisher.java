@@ -14,11 +14,13 @@ public class RabbitEventPublisher implements EventPublisher {
         this.rabbit = rabbit;
     }
 
+    /** Эта реализация отвечает через RabbitMQ. */
     @Override
     public Transport transport() {
         return Transport.RABBIT;
     }
 
+    /** Событие → JSON в lab.events с routing key = тип события; ждать confirm до 3 с. Вызывает сага. */
     @Override
     public void publish(String eventType, long orderId, Object event) {
         rabbit.invoke(ops -> {

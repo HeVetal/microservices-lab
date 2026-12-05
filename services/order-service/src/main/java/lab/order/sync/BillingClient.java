@@ -20,6 +20,7 @@ class BillingClient {
     record Payment(boolean ok, String reason) {
     }
 
+    /** {@code POST billing-service/api/charge}. 402 → отказ с причиной от billing; 5xx и таймауты — исключения. */
     Payment charge(long orderId, int amount, boolean resilient, Steps steps) {
         NeighbourHttp.Reply reply = http.call("/api/charge",
                 Map.of("orderId", orderId, "amount", amount), resilient, steps);
@@ -28,6 +29,7 @@ class BillingClient {
                 : new Payment(true, null);
     }
 
+    /** Предохранитель «billing» — для панели через SyncOrderFlow. */
     CircuitBreaker breaker() {
         return http.breaker();
     }

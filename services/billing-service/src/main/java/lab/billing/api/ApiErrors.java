@@ -11,6 +11,7 @@ import java.util.Map;
 @RestControllerAdvice
 public class ApiErrors {
 
+    /** Отказ из контроллера (402 «Недостаточно средств») → тот же статус и {"error": причина}. Это тело читает order-service. */
     @ExceptionHandler(ResponseStatusException.class)
     public ResponseEntity<Map<String, Object>> status(ResponseStatusException e) {
         return ResponseEntity.status(e.getStatusCode()).body(Map.of("error", String.valueOf(e.getReason())));

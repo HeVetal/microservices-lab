@@ -21,6 +21,7 @@ public class InventoryLabController {
         this.processed = processed;
     }
 
+    /** Остатки, последние резервы и счётчик дублей для панели. Панель опрашивает раз в 1.5 с. */
     @GetMapping("/state")
     public Map<String, Object> state() {
         return Map.of(

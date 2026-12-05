@@ -16,11 +16,13 @@ public class ChaosController {
         this.chaos = chaos;
     }
 
+    /** GET /lab/chaos: текущие настройки хаоса. Панель опрашивает раз в 1.5 с, по ответу рисует online/offline. */
     @GetMapping
     public Chaos.Settings get() {
         return chaos.get();
     }
 
+    /** POST /lab/chaos: применить настройки из панели (задержка, доля сбоев, down). */
     @PostMapping
     public Chaos.Settings set(@RequestBody Chaos.Settings settings) {
         return chaos.set(settings);

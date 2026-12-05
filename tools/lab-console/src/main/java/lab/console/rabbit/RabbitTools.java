@@ -32,6 +32,10 @@ public class RabbitTools {
         this.management = builder.baseUrl(url).defaultHeaders(h -> h.setBasicAuth(user, password)).build();
     }
 
+    /**
+     * Забрать все сообщения из DLQ и отправить через default exchange прямо в исходную очередь
+     * (имя DLQ без «.dlq»). Возвращает, сколько сообщений переотправлено.
+     */
     public int replayDlq(String dlq) {
         if (!dlq.endsWith(".dlq")) {
             throw new IllegalArgumentException("Ожидается имя DLQ (*.dlq): " + dlq);
@@ -46,7 +50,10 @@ public class RabbitTools {
         return replayed;
     }
 
-    /** Список очередей берём из HTTP API консоли RabbitMQ: по AMQP его не получить. */
+    /**
+     * Очистить все очереди, кроме служебных amq.*. Список очередей берём из HTTP API консоли RabbitMQ:
+     * по AMQP его не получить. Вызывает POST /api/reset. Возвращает число очищенных очередей.
+     */
     public int purgeAll() {
         List<Map<String, Object>> queues = management.get().uri("/api/queues?columns=name").retrieve()
                 .body(new org.springframework.core.ParameterizedTypeReference<>() {

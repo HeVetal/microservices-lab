@@ -22,21 +22,28 @@ public class OrderSaga {
         this.processed = processed;
     }
 
+    /** Склад отказал: заказ → REJECTED с причиной от склада. Вызывают слушатели RabbitMQ и Kafka. */
     @Transactional
     public void onInventoryRejected(InventoryRejected e) {
         finish(e.eventId(), e.orderId(), "REJECTED", e.reason());
     }
 
+    /** Оплата прошла: заказ → CONFIRMED, сага закончилась успешно. */
     @Transactional
     public void onPaymentCompleted(PaymentCompleted e) {
         finish(e.eventId(), e.orderId(), "CONFIRMED", null);
     }
 
+    /** Оплата не прошла: заказ → PAYMENT_FAILED. Резерв снимет сам склад, он тоже слушает payment.failed. */
     @Transactional
     public void onPaymentFailed(PaymentFailed e) {
         finish(e.eventId(), e.orderId(), "PAYMENT_FAILED", e.reason());
     }
 
+    /**
+     * Общий финал саги: отметить eventId в {@link ProcessedEvents} (дубль — выходим) и записать итог в orders
+     * вместе с полным временем от создания заказа. SYNC-заказы не трогаем: их итог пишет SyncOrderFlow.
+     */
     private void finish(String eventId, long orderId, String status, String note) {
         if (!processed.firstTime(eventId)) {
             return;

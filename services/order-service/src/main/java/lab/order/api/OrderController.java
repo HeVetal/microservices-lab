@@ -23,13 +23,13 @@ public class OrderController {
         this.async = async;
     }
 
-    /** Синхронно: ответ — итоговый статус заказа. */
+    /** Синхронно через {@link SyncOrderFlow}: order сам вызывает склад и оплату, ответ — итоговый статус заказа. */
     @PostMapping("/sync")
     public Map<String, Object> createSync(@RequestBody OrderRequest req) {
         return sync.placeOrder(req.item(), req.qty(), req.resilient());
     }
 
-    /** Асинхронно: 202 Accepted сразу, итог придёт событием. */
+    /** Асинхронно через {@link AsyncOrderFlow}: заказ и событие в outbox, 202 Accepted сразу, итог придёт событием. */
     @PostMapping("/async")
     public ResponseEntity<Map<String, Object>> createAsync(@RequestBody OrderRequest req) {
         return ResponseEntity.status(HttpStatus.ACCEPTED)

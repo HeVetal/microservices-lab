@@ -63,6 +63,7 @@ class NeighbourHttp {
         this.retry = Retry.of(name, RETRY);
     }
 
+    /** JDK HttpClient с таймаутом соединения 500 мс и заданным таймаутом ответа. */
     private static JdkClientHttpRequestFactory factory(Duration readTimeout) {
         HttpClient http = HttpClient.newBuilder()
                 .version(HttpClient.Version.HTTP_1_1)
@@ -75,11 +76,13 @@ class NeighbourHttp {
 
     /** Ответ соседа: статус + тело. 5xx и сетевые ошибки — исключения (их ретраим), 4xx — бизнес-ответ. */
     record Reply(int status, Map<?, ?> body) {
+        /** Текст отказа из тела ответа соседа ({"error": "..."}). */
         String error() {
             return body == null ? "" : String.valueOf(body.get("error"));
         }
     }
 
+    /** Предохранитель этого соседа. */
     CircuitBreaker breaker() {
         return breaker;
     }
@@ -110,6 +113,7 @@ class NeighbourHttp {
         return post(fast, baseUrl + path, body);
     }
 
+    /** Один HTTP POST с JSON. 5xx превращается в HttpServerErrorException, 2xx и 4xx возвращаются как {@link Reply}. */
     private static Reply post(RestClient client, String url, Object body) {
         try {
             return client.post().uri(url).body(body).exchange((request, response) -> {

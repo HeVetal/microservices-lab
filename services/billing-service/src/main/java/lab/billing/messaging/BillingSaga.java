@@ -22,6 +22,10 @@ public class BillingSaga {
         this.processed = processed;
     }
 
+    /**
+     * Товар зарезервирован: списать деньги в {@link BillingService} и ответить через {@code reply} событием
+     * payment.completed (его ждёт order) или payment.failed (его ждут order и inventory). Дубль пропускаем.
+     */
     @Transactional
     public void onInventoryReserved(InventoryReserved e, EventPublisher reply) {
         if (!processed.firstTime(e.eventId())) {

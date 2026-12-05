@@ -31,11 +31,15 @@ public class SyncOrderFlow {
         this.billing = billing;
     }
 
-    /** Предохранители — чтобы панель показала их состояние. */
+    /** Предохранители клиентов склада и оплаты. Их показывает и сбрасывает OrderLabController. */
     public List<CircuitBreaker> breakers() {
         return List.of(inventory.breaker(), billing.breaker());
     }
 
+    /**
+     * Синхронный заказ целиком: создать заказ в {@link Orders}, провести сагу по HTTP, записать итог.
+     * Вызывает {@code POST /api/orders/sync}. Ответ — итог, время и журнал шагов для панели.
+     */
     public Map<String, Object> placeOrder(String item, int qty, boolean resilient) {
         Steps steps = new Steps();
         int amount = Catalog.amount(item, qty);
@@ -48,7 +52,10 @@ public class SyncOrderFlow {
         return outcome.toResponse(id, elapsed, steps);
     }
 
-    /** Склад → оплата. Если после резерва что-то пошло не так — снять резерв. */
+    /**
+     * Склад ({@link InventoryClient}) → оплата ({@link BillingClient}). Если после резерва что-то пошло не так —
+     * снять резерв. Бизнес-отказы приходят результатом, сбои соседей — исключениями.
+     */
     private Outcome reserveAndPay(long id, String item, int qty, int amount, boolean resilient, Steps steps) {
         boolean reserved = false;
         try {
@@ -82,7 +89,10 @@ public class SyncOrderFlow {
         }
     }
 
-    /** Компенсирующее действие саги: отменить резерв на складе. Не повторяется: не прошла — резерв завис. */
+    /**
+     * Компенсирующее действие саги: отменить резерв через {@link InventoryClient#release}. Не повторяется:
+     * не прошла — резерв завис. Возвращает хвост для примечания заказа.
+     */
     private String compensate(long orderId, Steps steps) {
         long t = System.nanoTime();
         try {

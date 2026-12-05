@@ -15,6 +15,7 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
  */
 @SpringBootApplication
 public class LabConsoleApplication {
+    /** Запуск Spring Boot: HTTP API для панели, подключения к Kafka и RabbitMQ. */
     public static void main(String[] args) {
         SpringApplication.run(LabConsoleApplication.class, args);
     }

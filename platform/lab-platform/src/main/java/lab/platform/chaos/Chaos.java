@@ -32,10 +32,15 @@ public class Chaos {
     public record Settings(long latencyMs, double failureRate, boolean down) {
     }
 
+    /** Текущие настройки хаоса. Читают HTTP-фильтр и пульт /lab/chaos. */
     public Settings get() {
         return settings;
     }
 
+    /**
+     * Новые настройки из панели. При переключении down останавливает или запускает
+     * контейнеры слушателей RabbitMQ и Kafka, если они есть в сервисе.
+     */
     public Settings set(Settings next) {
         Settings prev = settings;
         settings = next;

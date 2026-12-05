@@ -28,6 +28,7 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 @EnableScheduling
 public class OrderServiceApplication {
 
+    /** Запуск Spring Boot: поднимает HTTP API, слушателей RabbitMQ и Kafka и планировщик outbox relay. */
     public static void main(String[] args) {
         SpringApplication.run(OrderServiceApplication.class, args);
     }

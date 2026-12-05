@@ -13,6 +13,7 @@ public class BillingService {
 
     /** Результат оплаты: COMPLETED или FAILED с причиной. */
     public record Payment(String status, String reason) {
+        /** Деньги списаны. */
         public boolean completed() {
             return "COMPLETED".equals(status);
         }

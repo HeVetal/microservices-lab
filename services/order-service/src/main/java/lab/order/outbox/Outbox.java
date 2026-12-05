@@ -40,6 +40,7 @@ public class Outbox {
                 + "values (?, ?, ?, ?, ?, ?)", eventId, eventType, key, json(event), traceparent, transport.name());
     }
 
+    /** Неотправленные события одного транспорта в порядке записи. Читает {@link OutboxRelay} на каждом тике. */
     List<Pending> pending(Transport transport, int limit) {
         return jdbc.query("select id, routing_key, message_key, payload, traceparent from outbox "
                         + "where published_at is null and transport = ? order by id limit ?",
@@ -48,25 +49,30 @@ public class Outbox {
                 transport.name(), limit);
     }
 
+    /** Брокер подтвердил приём: событие больше не отправляем. Вызывает {@link OutboxRelay}. */
     void markPublished(long id) {
         jdbc.update("update outbox set published_at = now(), attempts = attempts + 1 where id = ?", id);
     }
 
+    /** Отправка не удалась: увеличить счётчик попыток и запомнить ошибку. Событие останется в очереди на отправку. */
     void markFailed(long id, Exception e) {
         jdbc.update("update outbox set attempts = attempts + 1, last_error = ? where id = ?",
                 e.getClass().getSimpleName() + ": " + e.getMessage(), id);
     }
 
+    /** Сколько событий всех транспортов ждут отправки. Для счётчика «outbox: N ждут» в панели. */
     public int pendingCount() {
         return jdbc.queryForObject("select count(*) from outbox where published_at is null", Integer.class);
     }
 
+    /** Последние события outbox, отправленные и нет, с попытками и ошибкой. Для таблицы в панели. */
     public List<Map<String, Object>> latest(int limit) {
         return jdbc.queryForList("select id, routing_key, transport, attempts, last_error, "
                 + "to_char(created_at, 'HH24:MI:SS') as created, to_char(published_at, 'HH24:MI:SS') as published "
                 + "from outbox order by id desc limit ?", limit);
     }
 
+    /** Событие → JSON через ObjectMapper Spring. В outbox хранится готовый текст, relay отправляет его как есть. */
     private String json(Object event) {
         try {
             return mapper.writeValueAsString(event);

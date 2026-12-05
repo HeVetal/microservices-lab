@@ -6,6 +6,7 @@ package lab.order.messaging;
  */
 public interface EventPublisher {
 
+    /** Какой брокер обслуживает реализация. По нему {@link lab.order.outbox.OutboxRelay} выбирает, куда отправлять. */
     Transport transport();
 
     /**

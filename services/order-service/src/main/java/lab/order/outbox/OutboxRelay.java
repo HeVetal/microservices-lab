@@ -37,16 +37,22 @@ public class OutboxRelay {
         publishers.forEach(p -> this.publishers.put(p.transport(), p));
     }
 
+    /** Тик потока RabbitMQ: отправить накопившиеся RABBIT-события через {@link EventPublisher} RabbitMQ. */
     @Scheduled(fixedDelay = 300)
     public void relayRabbit() {
         relay(Transport.RABBIT);
     }
 
+    /** Тик потока Kafka: то же для KAFKA-событий. Отдельный метод — отдельный поток, Kafka не задерживает RabbitMQ. */
     @Scheduled(fixedDelay = 300)
     public void relayKafka() {
         relay(Transport.KAFKA);
     }
 
+    /**
+     * Берёт из {@link Outbox} до 20 неотправленных событий транспорта и отправляет по одному.
+     * На первой ошибке останавливается до следующего тика, чтобы не нарушить порядок событий.
+     */
     private void relay(Transport transport) {
         for (Outbox.Pending event : outbox.pending(transport, 20)) {
             try {

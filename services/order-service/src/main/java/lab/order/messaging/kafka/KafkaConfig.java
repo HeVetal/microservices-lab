@@ -23,6 +23,7 @@ import org.springframework.util.backoff.FixedBackOff;
 public class KafkaConfig {
     static final int PARTITIONS = 3;
 
+    /** Топики, которые создаст KafkaAdmin при старте, если их ещё нет: order.created и итоговые события саги с их DLT. */
     @Bean
     public KafkaAdmin.NewTopics orderTopics() {
         return new KafkaAdmin.NewTopics(
@@ -32,6 +33,7 @@ public class KafkaConfig {
                 topic(EventTypes.PAYMENT_FAILED), topic(EventTypes.PAYMENT_FAILED + ".DLT"));
     }
 
+    /** Описание топика: 3 партиции, 1 реплика (у стенда один брокер). */
     private static NewTopic topic(String name) {
         return TopicBuilder.name(name).partitions(PARTITIONS).replicas(1).build();
     }

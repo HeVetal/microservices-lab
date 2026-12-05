@@ -199,6 +199,7 @@ public class KafkaInspector {
         admin.deleteRecords(delete).all().get(5, TimeUnit.SECONDS);
     }
 
+    /** Offset'ы партиций через AdminClient: начало лога (earliest) или конец (latest), в зависимости от spec. */
     private Map<TopicPartition, Long> offsets(List<TopicPartition> parts, OffsetSpec spec) throws Exception {
         Map<TopicPartition, OffsetSpec> request = parts.stream().collect(Collectors.toMap(Function.identity(), tp -> spec));
         Map<TopicPartition, ListOffsetsResult.ListOffsetsResultInfo> result =
@@ -206,6 +207,7 @@ public class KafkaInspector {
         return result.entrySet().stream().collect(Collectors.toMap(Map.Entry::getKey, e -> e.getValue().offset()));
     }
 
+    /** Значение записи как JSON для истории. Не JSON — пустой объект, чтобы одна битая запись не ломала весь список. */
     private JsonNode parse(String value) {
         try {
             return mapper.readTree(value == null ? "{}" : value);
@@ -214,6 +216,7 @@ public class KafkaInspector {
         }
     }
 
+    /** Все партиции перечисленных топиков — чтобы назначить их потребителю вручную, без consumer group. */
     private static List<TopicPartition> partitions(Consumer<?, ?> consumer, List<String> topics) {
         return topics.stream().flatMap(t -> consumer.partitionsFor(t).stream())
                 .map(p -> new TopicPartition(p.topic(), p.partition()))

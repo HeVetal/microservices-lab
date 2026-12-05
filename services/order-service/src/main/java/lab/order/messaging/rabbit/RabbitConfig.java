@@ -36,6 +36,7 @@ public class RabbitConfig {
     public static final String PAYMENT_COMPLETED_QUEUE = "order-service." + EventTypes.PAYMENT_COMPLETED;
     public static final String PAYMENT_FAILED_QUEUE = "order-service." + EventTypes.PAYMENT_FAILED;
 
+    /** Обменники lab.events и lab.dlx и очереди order-service с их DLQ. RabbitAdmin объявляет их при старте. */
     @Bean
     public Declarables orderQueues() {
         TopicExchange exchange = new TopicExchange(EXCHANGE);
@@ -47,6 +48,10 @@ public class RabbitConfig {
         return new Declarables(all);
     }
 
+    /**
+     * Очередь «сервис.событие», привязанная к lab.events по типу события, и её .dlq.
+     * Отвергнутое сообщение RabbitMQ перекладывает через lab.dlx в .dlq.
+     */
     private static List<Declarable> queueWithDlq(TopicExchange exchange, TopicExchange dlx, String name, String eventType) {
         Queue queue = QueueBuilder.durable(name).deadLetterExchange(DLX).deadLetterRoutingKey(name).build();
         Queue dlq = QueueBuilder.durable(name + ".dlq").build();

@@ -16,6 +16,7 @@ public class RabbitListeners {
         this.reply = reply;
     }
 
+    /** inventory.reserved от inventory-service → списание в {@link BillingSaga}. Ответ уходит через RabbitMQ. */
     @RabbitListener(queues = RabbitConfig.INVENTORY_RESERVED_QUEUE)
     public void onInventoryReserved(InventoryReserved event) {
         saga.onInventoryReserved(event, reply);

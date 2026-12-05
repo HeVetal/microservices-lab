@@ -9,6 +9,7 @@ public final class Catalog {
     private Catalog() {
     }
 
+    /** Сумма заказа по прайсу. Неизвестный товар или qty ≤ 0 → IllegalArgumentException, API ответит 400. */
     public static int amount(String item, int qty) {
         Integer price = PRICES.get(item);
         if (price == null || qty <= 0) {

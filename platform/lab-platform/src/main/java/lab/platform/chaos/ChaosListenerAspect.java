@@ -17,6 +17,10 @@ public class ChaosListenerAspect {
         this.chaos = chaos;
     }
 
+    /**
+     * Перед каждым слушателем: задержка и, возможно, исключение из {@link Chaos#apply}.
+     * Исключение уходит в контейнер слушателя, и срабатывают его повторы и DLQ/DLT.
+     */
     @Before("@annotation(org.springframework.amqp.rabbit.annotation.RabbitListener)"
             + " || @annotation(org.springframework.kafka.annotation.KafkaListener)")
     public void beforeListener(JoinPoint jp) {

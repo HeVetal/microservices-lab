@@ -36,6 +36,10 @@ public class OrderLabController {
         this.processed = processed;
     }
 
+    /**
+     * Всё, что панель показывает про order-service: последние заказы, outbox, предохранители из
+     * {@link SyncOrderFlow#breakers()} и счётчик дублей. Панель опрашивает его раз в 1.5 с.
+     */
     @GetMapping("/state")
     public Map<String, Object> state() {
         Map<String, Object> state = new LinkedHashMap<>();
@@ -49,6 +53,7 @@ public class OrderLabController {
         return state;
     }
 
+    /** Состояние и метрики одного предохранителя Resilience4j в виде, удобном панели. */
     private static Map<String, Object> cb(CircuitBreaker cb) {
         CircuitBreaker.Metrics m = cb.getMetrics();
         return Map.of(

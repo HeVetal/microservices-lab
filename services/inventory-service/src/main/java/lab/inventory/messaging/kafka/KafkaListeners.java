@@ -18,11 +18,13 @@ public class KafkaListeners {
         this.reply = reply;
     }
 
+    /** order.created от order-service → резерв в {@link InventorySaga}. Ответ уходит через Kafka. */
     @KafkaListener(topics = EventTypes.ORDER_CREATED)
     public void onOrderCreated(OrderCreated event) {
         saga.onOrderCreated(event, reply);
     }
 
+    /** payment.failed от billing-service → {@link InventorySaga} снимает резерв (компенсация). Ответа нет. Ответ уходит через Kafka. */
     @KafkaListener(topics = EventTypes.PAYMENT_FAILED)
     public void onPaymentFailed(PaymentFailed event) {
         saga.onPaymentFailed(event);

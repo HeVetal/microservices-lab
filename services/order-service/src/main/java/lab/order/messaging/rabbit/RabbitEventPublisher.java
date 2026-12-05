@@ -19,11 +19,16 @@ public class RabbitEventPublisher implements EventPublisher {
         this.rabbit = rabbit;
     }
 
+    /** Эта реализация обслуживает RABBIT-события outbox. */
     @Override
     public Transport transport() {
         return Transport.RABBIT;
     }
 
+    /**
+     * Отправить JSON в lab.events с routing key = тип события и ждать confirm до 3 с. Вызывает OutboxRelay.
+     * Ключ не используется: в RabbitMQ нет партиций.
+     */
     @Override
     public void publish(String eventType, String key, String json) {
         MessageProperties props = new MessageProperties();

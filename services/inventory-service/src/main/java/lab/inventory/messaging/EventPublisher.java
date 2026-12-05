@@ -6,6 +6,7 @@ package lab.inventory.messaging;
  */
 public interface EventPublisher {
 
+    /** Какой брокер обслуживает реализация: через него уходит ответ на событие. */
     Transport transport();
 
     /** Сериализовать событие в JSON, отправить и дождаться подтверждения брокера. Ключ записи Kafka = orderId. */

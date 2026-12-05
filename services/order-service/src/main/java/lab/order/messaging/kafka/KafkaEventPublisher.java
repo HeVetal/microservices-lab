@@ -21,11 +21,13 @@ public class KafkaEventPublisher implements EventPublisher {
         this.kafka = kafka;
     }
 
+    /** Эта реализация обслуживает KAFKA-события outbox. */
     @Override
     public Transport transport() {
         return Transport.KAFKA;
     }
 
+    /** Отправить JSON в топик {@code eventType} с ключом orderId и ждать подтверждения до 5 с. Вызывает OutboxRelay. */
     @Override
     public void publish(String eventType, String key, String json) {
         try {

@@ -20,6 +20,7 @@ public class TraceIdHeaderFilter extends OncePerRequestFilter {
         this.tracer = tracer;
     }
 
+    /** Кладёт traceId текущего span'а в заголовок ответа X-Trace-Id. Панель по нему открывает трассу в Jaeger. */
     @Override
     protected void doFilterInternal(HttpServletRequest req, HttpServletResponse res, FilterChain chain)
             throws ServletException, IOException {
